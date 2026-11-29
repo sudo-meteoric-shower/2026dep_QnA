@@ -142,6 +142,7 @@
           <div id="dropZone" class="border border-dashed border-gray-300 rounded-lg px-2 py-2.5 text-center cursor-pointer hover:border-[#165DFF] transition-colors shrink-0" onclick="document.getElementById('fileInput').click()">
             <p class="text-[10px] text-gray-400"><i class="fas fa-cloud-upload-alt mr-1"></i>点击或拖入多个文件 · PDF / DOCX / XLSX / TXT</p>
           </div>
+          <div id="bookInfo" class="text-[10px] text-gray-500"></div>
           <input type="file" id="fileInput" multiple accept=".pdf,.docx,.xlsx,.xls,.txt" class="hidden" onchange="handleFiles(this.files)">
           <div id="fileList" class="mt-2 space-y-1 overflow-y-auto flex-1 min-h-[40px] max-h-[72px]">
             <p class="text-[10px] text-gray-300 text-center py-2" id="fileEmpty">尚未上传知识库文件</p>
@@ -204,6 +205,7 @@
 
   <!-- ============ Worker：真实模型推理 + RAG 检索 ============ -->
   <script type="module" id="engine-src">
+    import * as BookSearch from "./book-search.mjs";
     const emit = msg => window.dispatchEvent(new CustomEvent("engine-msg", {detail:msg}));
     let HF;
     const MODEL_CATALOG={
@@ -297,6 +299,74 @@
       }
       return HF.pipeline(task, model.local, options);
     }
+    let book=null;
+    let combinedBook=null;
+    const bookRequest=new URLSearchParams(location.search).get("book");
+    function rebuildSearch(){
+      if(!book || activeModel.emb!=="small" || precision!=="fast"){
+        combinedBook=null;
+        return;
+      }
+      if(!KB.length){combinedBook=book;return;}
+      const extra=BookSearch.lexicalIndex(KB);
+      const offset=book.chunks.length;
+      const postings=Object.assign(Object.create(null),book.index.postings);
+      for(const [term,ids] of Object.entries(extra.postings)){
+        postings[term]=[...(postings[term]||[]),...ids.map((n,i)=>i%2?n:n+offset)];
+      }
+      combinedBook={chunks:[...book.chunks,...KB],index:{postings,lengths:[...book.index.lengths,...extra.lengths]},mode:book.mode};
+    }
+    async function fetchBook(){
+      if(bookRequest==="off") return;
+      try{
+        const root="./book-index/";
+        const response=await fetch(root+"manifest.json");
+        if(!response.ok)throw Error(response.status===404?"预建教材索引缺失":"教材索引读取失败");
+        const manifest=await response.json();
+        if(manifest.format!==BookSearch.format || !/^[a-f0-9]{24}$/.test(manifest.version)
+           || manifest.model!==BookSearch.model || manifest.dtype!=="q8")throw Error("教材索引与当前向量模型不匹配");
+        const mode=bookRequest || manifest.defaultMode;
+        if(!/^(fixed|structured)-(dense|mixed)$/.test(mode))throw Error("无效的教材检索配置");
+        const layout=manifest.layouts[mode.split("-")[0]];
+        const get=async(url,sha,bytes)=>{
+          const res=await fetch(url);
+          if(!res.ok)throw Error("索引或模型文件缺失");
+          const data=await res.arrayBuffer();
+          if(bytes!==undefined && data.byteLength!==bytes)throw Error("教材索引文件大小不符");
+          const actual=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",data)),b=>b.toString(16).padStart(2,"0")).join("");
+          if(actual!==sha)throw Error("教材索引或向量模型校验失败，请重建");
+          return data;
+        };
+        const getIndex=(key)=>{
+          const f=layout.files[key];
+          if(!/^[a-z-]+[.](json|f32)$/.test(f.name))throw Error("无效的教材索引文件名");
+          return get(root+manifest.version+"/"+f.name,f.sha,f.bytes);
+        };
+        const decode=b=>JSON.parse(new TextDecoder().decode(b));
+        const chunks=decode(await getIndex("chunks"));
+        const index=decode(await getIndex("lexical"));
+        const vectors=new Float32Array(await getIndex("vectors"));
+        if(chunks.length!==layout.count || vectors.length!==layout.count*layout.dim || index.lengths.length!==layout.count)
+          throw Error("教材索引记录数不一致");
+        for(const file of BookSearch.weights)await get("./models/"+BookSearch.model+"/"+file,manifest.modelFiles[file]);
+        await get("./lib/transformers.min.js",manifest.engineSha);
+        for(let i=0;i<chunks.length;i++)chunks[i].embedding=vectors.subarray(i*layout.dim,(i+1)*layout.dim);
+        book={chunks,index,mode};
+        rebuildSearch();
+        emit({type:"book-ready",title:manifest.book,count:chunks.length,pages:manifest.pageCount,mode});
+      }catch(error){
+        emit({type:"book-status",title:String(error.message||error),count:0});
+      }
+    }
+    window.embedBookBatch=async texts=>{
+      if(!embed || activeModel.emb!=="small" || precision!=="fast") throw new Error("预建库要求 BGE-small q8");
+      const vectors=[];
+      for(const text of texts) {
+        const out=await embed(text,{pooling:"mean",normalize:true});
+        vectors.push(Array.from(out.data));
+      }
+      return vectors;
+    };
     let KB=[]; // [{text, source, embedding: number[]}]
 
     function report(p){
@@ -330,6 +400,12 @@
                 emit({type:"note",message:"已切换 "+({asr:"识别",llm:"问答",emb:"向量"})[k]+"模型为 "+cat[key].label+"（"+cat[key].size+"）"});
               }
             }
+          }
+          if(book) {
+            rebuildSearch();
+            emit(combinedBook
+              ? {type:"book-status",title:"计算机网络教程",count:book.chunks.length}
+              : {type:"book-status",title:"预建库要求 BGE-small 快速量化档",count:0});
           }
           const urls = {};
           for (const [key, model] of Object.entries(MODEL_FILES)) {
@@ -382,10 +458,11 @@
             if((i+1)%3===0||i===total-1) emit({type:"index-progress",done:i+1,total});
           }
           KB=next;
+          rebuildSearch();
           emit({type:"index-done",added:total,total:KB.length}); return;
         }
 
-        if(type==="clear-kb"){ KB=[]; emit({type:"kb-cleared"}); return; }
+        if(type==="clear-kb"){ KB=[]; rebuildSearch(); emit({type:"kb-cleared"}); return; }
 
         if(type==="transcribe"){
           if(!asr) throw new Error("语音识别模型未加载");
@@ -397,14 +474,18 @@
           if(!llm) throw new Error("问答模型未加载");
           const q=String(m.question||"").trim();
           let system=m.system, sources=[], evidence="";
-          if(m.useRag && KB.length && embed){
+          const bookRetrievalStart=performance.now();
+          if(m.useRag && (KB.length || combinedBook) && embed){
             const out=await embed("为这个句子生成表示以用于检索相关文章："+q,{pooling:"mean",normalize:true});
             const qv=Array.from(out.data);
-            const ranked=KB.map(k=>({k,score:cosine(qv,k.embedding)})).sort((a,b)=>b.score-a.score).slice(0,3);
+            const ranked=combinedBook
+              ? BookSearch.selectEvidence(combinedBook.chunks,combinedBook.index,q,qv,combinedBook.mode.endsWith("-mixed"))
+              : KB.map(k=>({k,score:cosine(qv,k.embedding)})).sort((a,b)=>b.score-a.score).slice(0,3);
             sources=ranked.map(r=>({source:r.k.source,score:r.score,text:r.k.text}));
             evidence=ranked.map((r,i)=>"资料"+(i+1)+"（"+r.k.source+"）："+r.k.text).join("\n");
             system="你负责阅读理解。只回答所问，保留原文的数值、单位和条件。用简体中文简答；没有依据就答“资料中未提及”。";
           }
+          emit({type:"retrieval-done",ms:performance.now()-bookRetrievalStart});
           // Qwen3 系列需关闭思考（/no_think）；Qwen2.5 非思考模型显式追加中文指令
           const isThink=String(activeModel.llm).indexOf("qwen3")>=0;
           const task=evidence ? evidence+"\n\n问题："+q+"\n"+ragInstruction() : q+"\n请用简体中文简明回答。";
@@ -427,7 +508,7 @@
           await llm(prompt,{max_new_tokens:80,do_sample:false,repetition_penalty:1.15,streamer,return_full_text:false});
           answer=cleanAnswer(answer);
           if(!answer) answer="（模型未返回有效内容，请换个说法重试）";
-          emit({type:"answer",text:answer,sources,usedRag:!!(m.useRag&&KB.length)}); return;
+          emit({type:"answer",text:answer,sources,usedRag:!!evidence}); return;
         }
 
       }catch(err){
@@ -527,7 +608,7 @@
         .catch(err=>{ emit({type:"error",stage:msg&&msg.type,message:String((err&&err.message)||err)}); });
     };
     // 引擎就绪通知（延迟一个 tick，确保主脚本已注册监听）
-    setTimeout(()=>emit({type:"worker-ready"}),0);
+    setTimeout(()=>{emit({type:"worker-ready"});void fetchBook();},0);
   </script>
 
   <script>
@@ -612,6 +693,11 @@
           $('downloadInfo').textContent=k.toUpperCase()+' 模型已就绪';
         }
       });
+      if(m.type==='book-ready'||m.type==='book-status'){
+        state.bookCount=m.count;
+        $('bookInfo').textContent=m.count ? m.title+' · '+m.count+' 块' : m.title;
+        updateKBStat();return;
+      }
       if(m.type==='index-progress'){
         const pct=Math.round(m.done/m.total*100);$('kbProgress').style.width=pct+'%';$('kbProgressPct').textContent=pct+'%';$('kbProgressText').textContent='建立向量索引 '+m.done+'/'+m.total;return;
       }
@@ -637,7 +723,7 @@
       $('downloadInfo').textContent='引擎提示：'+detail+'。请检查本地模型文件后重试。';
     };
 
-    function updateKBStat(){const n=Object.values(state.files).reduce((a,b)=>a+b.chunks,0);$('kbStat').innerHTML='<i class="fas fa-book text-[#165DFF] mr-1"></i>知识库 '+n+' 块';}
+    function updateKBStat(){const n=(state.bookCount||0)+Object.values(state.files).reduce((a,b)=>a+b.chunks,0);$('kbStat').innerHTML='<i class="fas fa-book text-[#165DFF] mr-1"></i>知识库 '+n+' 块';}
     function configure(){
       worker.postMessage({type:'config',
         models:{asr:$('asrModel').value,llm:$('llmModel').value,emb:$('embModel').value},
@@ -741,7 +827,7 @@
       });
       updateKBStat();
     }
-    function clearKB(){state.files={};renderFileList();configure();worker.postMessage({type:'clear-kb'});$('downloadInfo').textContent='知识库已清空';}
+    function clearKB(){state.files={};renderFileList();configure();worker.postMessage({type:'clear-kb'});$('downloadInfo').textContent=state.bookCount?'已清空临时资料':'知识库已清空';}
 
     /* ===== 录音（Web Audio 直采 16kHz 单声道 PCM，绕开 webm 编解码兼容问题）===== */
     let recording=false, audioCtx=null, mediaStream=null, srcNode=null, procNode=null, gainNode=null, silentNode=null;

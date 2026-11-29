@@ -42,6 +42,13 @@ const auditDir=path.join(runDir,'静音评测');
 const resultName=ortProbe?'1.7B-probe-'+ortProbe+(high?'-q4f16':'-q8'):diagnostic?'1.5B-'+diagnostic:comparison?comparison+(fresh?'-fresh':holdout?'-holdout':''):matrix?'模型切换':high?'高精度':'实测';
 const resultFile=path.join(auditDir,resultName+(resultTag?'-'+resultTag:'')+'.json');
 const gpuMemory=execFileSync('nvidia-smi',['--query-gpu=memory.free','--format=csv,noheader,nounits'],{encoding:'utf8',windowsHide:true}).trim();
+const indexInput=process.argv.find(arg=>arg.startsWith('--build-book='))?.slice('--build-book='.length);
+const bookTest=process.argv.find(arg=>arg.startsWith('--test-book='))?.slice('--test-book='.length);
+const bookRetrieveOnly=process.argv.includes('--book-retrieve-only');
+const bookSmoke=process.argv.includes('--book-smoke');
+const bookMode=process.argv.find(arg=>arg.startsWith('--book-mode='))?.slice('--book-mode='.length);
+if(bookTest && (!webgpu || comparison!=='candidate' || !/^(fixed|structured)-(dense|mixed)$/.test(bookMode||''))) throw new Error('整书测试需指定 GPU 后端及有效分块和检索模式');
+const privateDir=path.join(runDir,'private');
 const freeRam=require('node:os').freemem();
 console.log('启动前可用资源',gpuMemory+' MiB 显存',Math.round(freeRam/2**20)+' MiB 内存');
 if(Number(gpuMemory)<(webgpu?6144:512) || freeRam<(monitorResources?8:7)*2**30) throw new Error('可用资源不足，本轮未启动模型');
@@ -52,7 +59,10 @@ const classroomVoiceRun = process.argv.includes('--classroom-voice');
 const voiceOnly = shortVoiceRun || classroomVoiceRun;
 const fixture = audit || classroomVoiceRun ? 'voice_classroom.wav' : shortVoiceRun ? 'voice_short.wav' : 'voice_fixture.wav';
 const hostname = '127.0.0.1';
-const url = 'http://' + hostname + ':8000/voice_qa_assistant_local.html' + (webgpu ? '' : '?backend=wasm');
+const params=new URLSearchParams();
+if(!webgpu)params.set('backend','wasm');
+params.set('book',bookMode || 'off');
+const url = 'http://' + hostname + ':8000/voice_qa_assistant_local.html?' + params;
 const summary = {comparison,diagnostic,ortProbe,promptProbe,requestedThreads,loadedModelFiles:[],resources:{freeVramMiB:Number(gpuMemory),freeRamMiB:Math.round(freeRam/2**20)},errors: [], failedRequests: [], remoteRequests: [], checks: {}};
 if(ortProbe) summary.wasmTrace=[];
 if(webgpu) summary.runtimeWarnings=[];
@@ -163,13 +173,14 @@ async function collectAnswer(label) {
   const metrics = await evaluate(expression(() => {
     const deltas = window.testEvents.filter(e => e.type === 'answer-delta');
     return {deltas:deltas.length,firstMs:deltas.length ? Math.round(deltas[0].ts - window._t0) : null,
+      retrievalMs:window.testEvents.find(e=>e.type==='retrieval-done')?.ms,
       totalMs:Math.round(window.testEvents.find(e => e.type === 'answer').ts - window._t0),
       contextTrial:window.testEvents.find(e=>e.type==='context-trial'),
       gpuSubmissions: window.gpuStart === undefined ? undefined : window.gpuSubmissions-window.gpuStart,
       raw: window.testEvents.find(e=>e.type==='raw-answer')?.text,
       sourceShown:[...document.querySelectorAll('details > summary')].some(el => el.textContent.includes('RAG 引用来源'))};
   }));
-  if(webgpu) assert(metrics.gpuSubmissions>0,label+' 生成期间未记录 GPU 命令提交');
+  if(webgpu && !bookRetrieveOnly) assert(metrics.gpuSubmissions>0,label+' 生成期间未记录 GPU 命令提交');
   log(label, {...metrics, text:result.text, usedRag:result.usedRag, sources:result.sources});
   if(!comparison) assert(result.text && !result.text.includes('模型未返回有效内容'), label + ' returned no usable answer');
   return result;
@@ -274,10 +285,15 @@ async function run() {
       assert(html.includes(cleanup),'找不到答案清洗入口');
       html=html.replace(cleanup,'emit({type:"raw-answer",text:answer});'+cleanup);
     }
+    if(bookRetrieveOnly){
+      const edge='emit({type:"retrieval-done",ms:performance.now()-bookRetrievalStart});';
+      assert(html.includes(edge),'找不到检索完成点');
+      html=html.replace(edge,edge+'emit({type:"answer",text:"",sources,usedRag:!!evidence});return;');
+    }
     if(comparison==='single'){
-      const marker='const ranked=KB.map';
+      const marker='KB.map(k=>({k,score:cosine(qv,k.embedding)}))';
       assert(html.includes(marker),'找不到证据排序入口');
-      html=html.replace(marker,'const ranked=KB.filter(k=>k.source===window.testExpectedSource).map');
+      html=html.replace(marker,'KB.filter(k=>k.source===window.testExpectedSource).map(k=>({k,score:cosine(qv,k.embedding)}))');
     }
     // 对照试验固定原指令，再由对应试验选择变量；默认测评直接运行页面的正式指令。
     if (promptProbe || studySet) {
@@ -334,6 +350,12 @@ async function run() {
   const selfCheck = await waitEvent('local-checked');
   log('selfCheck',selfCheck.result);
   assert(Object.values(selfCheck.result).every(v=>v.ok),'local default weights missing');
+  if(indexInput){
+    await button('#embBtn');
+    await waitEvent('emb-ready');
+    await require('./self_build/index.cjs').build({indexInput, app, evaluate, expression});
+    return;
+  }
   if(diagnostic){
     await evaluate(`(() => {
       const select=document.getElementById('llmModel');
@@ -400,6 +422,29 @@ async function run() {
     await chooseModel();
     await button('#llmBtn');
     log('switchedLLM',await waitEvent('llm-ready'));
+  }
+  if(bookTest){
+    const book=await waitEvent('book-ready');
+    log('book',book);
+    const questions=JSON.parse(fs.readFileSync(bookTest,'utf8'));
+    if(bookSmoke){
+      const temp=path.join(privateDir,'临时演示资料.txt');
+      fs.writeFileSync(temp,'云杉测试台的唯一登记号为 ZX-6713，供本次临时上传回归验证。');
+      const {root}=await cdp('DOM.getDocument');
+      const {nodeId}=await cdp('DOM.querySelector',{nodeId:root.nodeId,selector:'#fileInput'});
+      await cdp('DOM.setFileInputFiles',{nodeId,files:[temp]});
+      await waitEvent('index-done');
+      const temporary=await answer('temporary-doc','云杉测试台的唯一登记号是什么？',true);
+      assert(temporary.sources.some(s=>s.source==='临时演示资料.txt'),'临时文件未参与检索');
+      await evaluate('clearKB()');
+      await waitEvent('kb-cleared');
+      assert(await evaluate('state.bookCount>0&&Object.keys(state.files).length===0'),'清空临时文件影响教材');
+    }
+    for(const item of questions) {
+      await answer(item.id,item.question,true);
+      fs.writeFileSync(path.join(privateDir,'book-'+resultTag+'.json'),JSON.stringify(summary,null,2));
+    }
+    return;
   }
   if (audit) {
     log('environment',await evaluate('({isolated:crossOriginIsolated, browser:navigator.userAgent, model:document.querySelector("#llmModel").value})'));
@@ -531,7 +576,7 @@ async function run() {
 }
 run().catch(e => {summary.failure=e.stack;console.error(e);process.exitCode=1;}).finally(async () => {
   stopMonitoring?.();
-  fs.writeFileSync(audit ? resultFile : path.join(runDir,classroomVoiceRun ? 'classroom_voice.json' : shortVoiceRun ? 'voice_followup.json' : 'result.json'),JSON.stringify(summary,null,2)+'\n');
+  fs.writeFileSync(indexInput || bookTest ? path.join(privateDir,'book-'+(resultTag||'build')+'.json') : audit ? resultFile : path.join(runDir,classroomVoiceRun ? 'classroom_voice.json' : shortVoiceRun ? 'voice_followup.json' : 'result.json'),JSON.stringify(summary,null,2)+'\n');
   if (ws) {
     await cdp('Browser.close').catch(()=>{});
     ws.close();

@@ -13,3 +13,5 @@
 静音复核可在上一层目录执行 `node reproduction_check/verify.cjs --audit`。测试使用虚拟麦克风和合成输入，拦截系统播放，保留浏览器原始回答、引用、耗时和错误记录。
 
 本分支的 GPU 问答会检查硬件适配器与 shader-f16。选用 Qwen3-1.7B 时，检索后的提示要求首句直接回答并保留数值和条件；0.6B 使用原指令。在地址末尾添加 `?backend=wasm` 可使用 CPU 对照，此时快速档的问答权重为 q8。运行性能比较时使用 [WebGPU 复测步骤](../reproduction_check/静音评测/WebGPU同题对照.md)。
+
+整书预建知识库见 [教材建库说明](../reproduction_check/self_build/README.md)。
