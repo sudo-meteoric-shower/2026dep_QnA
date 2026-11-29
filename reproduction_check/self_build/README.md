@@ -17,10 +17,10 @@ node reproduction_check/verify.cjs --compare=candidate --wasm-threads=4 --monito
 
 ## 同题评测
 
-在下列命令中替换四种模式和唯一标签。加入 --book-retrieve-only 先单测检索，在另一批次生成回答。校验阶段冻结配置并把题文件换成 holdout.json。题目只以用户问题字段进入网页。
+在下列命令中替换四种模式和唯一标签。加入 --book-retrieve-only 并去掉 --webgpu 和 --llm-first，可以先用 BGE 单测检索。校验阶段冻结配置并把题文件换成 holdout.json。题目只以用户问题字段进入网页。
 
 ```
-node reproduction_check/verify.cjs --compare=candidate --webgpu --monitor-resources --wasm-threads=4 --test-book=reproduction_check/self_build/dev.json --book-mode=structured-mixed --result-tag=net-answer-structured-mixed
+node reproduction_check/verify.cjs --compare=candidate --model=qwen3_17b --webgpu --monitor-resources --wasm-threads=4 --llm-first --test-book=reproduction_check/self_build/dev.json --book-mode=structured-mixed --result-tag=net-answer-structured-mixed
 ```
 
 日志保存在 reproduction_check/private。score.py 生成逐题页码、预登记关键词匹配与耗时摘要。关键词用于初筛，最终判分需要逐题检查答案方向和条件。以纸书页码为可读标签，PDF 物理页为对账键。

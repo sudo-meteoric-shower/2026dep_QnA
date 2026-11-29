@@ -979,7 +979,7 @@
       $('questionInput').value='';resetPipe();pipe(1,'done');pipe(2,'done');addUser(q);doGenerate(q);
     }
     function doGenerate(q){
-      if($('ragToggle').checked&&state.emb==='ready'&&Object.keys(state.files).length)pipe(3,'active');
+      if($('ragToggle').checked&&state.emb==='ready'&&(state.bookCount||Object.keys(state.files).length))pipe(3,'active');
       pipe(4,'active');setStatus('模型生成中…','bg-blue-50 text-[#165DFF]');
       window._t0=performance.now();window._streamRaw='';
       configure();worker.postMessage({type:'generate',system:SYSTEM,question:q,useRag:$('ragToggle').checked});

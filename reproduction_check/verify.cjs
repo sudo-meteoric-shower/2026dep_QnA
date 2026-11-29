@@ -47,7 +47,8 @@ const bookTest=process.argv.find(arg=>arg.startsWith('--test-book='))?.slice('--
 const bookRetrieveOnly=process.argv.includes('--book-retrieve-only');
 const bookSmoke=process.argv.includes('--book-smoke');
 const bookMode=process.argv.find(arg=>arg.startsWith('--book-mode='))?.slice('--book-mode='.length);
-if(bookTest && (!webgpu || comparison!=='candidate' || !/^(fixed|structured)-(dense|mixed)$/.test(bookMode||''))) throw new Error('整书测试需指定 GPU 后端及有效分块和检索模式');
+if(bookRetrieveOnly && (!bookTest || bookSmoke)) throw new Error('单测检索需指定教材题目且不能混用临时文件回归');
+if(bookTest && ((!webgpu && !bookRetrieveOnly) || comparison!=='candidate' || !/^(fixed|structured)-(dense|mixed)$/.test(bookMode||''))) throw new Error('整书测试需指定 GPU 后端及有效分块和检索模式');
 const privateDir=path.join(runDir,'private');
 const freeRam=require('node:os').freemem();
 console.log('启动前可用资源',gpuMemory+' MiB 显存',Math.round(freeRam/2**20)+' MiB 内存');
@@ -288,7 +289,7 @@ async function run() {
     if(bookRetrieveOnly){
       const edge='emit({type:"retrieval-done",ms:performance.now()-bookRetrievalStart});';
       assert(html.includes(edge),'找不到检索完成点');
-      html=html.replace(edge,edge+'emit({type:"answer",text:"",sources,usedRag:!!evidence});return;');
+      html=html.replace('if(!llm) throw new Error("问答模型未加载");','').replace(edge,edge+'emit({type:"answer",text:"",sources,usedRag:!!evidence});return;');
     }
     if(comparison==='single'){
       const marker='KB.map(k=>({k,score:cosine(qv,k.embedding)}))';
@@ -413,17 +414,24 @@ async function run() {
     log('llm',await waitEvent('llm-ready'));
     if(ortProbe && !comparison) return;
   }
-  await button('button[onclick="loadAll()"]');
-  for (const kind of ['asr','llm','emb']) {
+  if(bookTest) {
+    await button('#embBtn');
+    if(!bookRetrieveOnly) await button('#llmBtn');
+  } else {
+    await button('button[onclick="loadAll()"]');
+  }
+  for (const kind of bookRetrieveOnly?['emb']:bookTest?['llm','emb']:['asr','llm','emb']) {
     if(!summary.checks[kind]) log(kind,await waitEvent(kind+'-ready'));
   }
-  if(webgpu) assert(summary.checks.llm.backend==='webgpu' && summary.checks.llm.vendor==='nvidia','未验证到 NVIDIA WebGPU 问答引擎');
+  if(webgpu && !bookRetrieveOnly) assert(summary.checks.llm.backend==='webgpu' && summary.checks.llm.vendor==='nvidia','未验证到 NVIDIA WebGPU 问答引擎');
   if(switchAfterLoad){
     await chooseModel();
     await button('#llmBtn');
     log('switchedLLM',await waitEvent('llm-ready'));
   }
   if(bookTest){
+    await cdp('HeapProfiler.collectGarbage');
+    if(bookRetrieveOnly) await evaluate("state.llm='ready'");
     const book=await waitEvent('book-ready');
     log('book',book);
     const questions=JSON.parse(fs.readFileSync(bookTest,'utf8'));

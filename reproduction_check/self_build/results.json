@@ -1,0 +1,2392 @@
+{
+  "book": "计算机网络教程（第2版）",
+  "scope": "整书 440 页 OCR，439 页实际索引；分发页排除",
+  "mode": "structured-mixed",
+  "selectedOn": "16 道开发题",
+  "retrieval": {
+    "fixed-dense": {
+      "result": {
+        "n": 16,
+        "supported": 15,
+        "cite": 6,
+        "complete": 5,
+        "meanRetrievalMs": 17.71
+      },
+      "rows": [
+        {
+          "id": "net-01",
+          "page": 25,
+          "found": [
+            24,
+            26,
+            27
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 69.39
+        },
+        {
+          "id": "net-02",
+          "page": 63,
+          "found": [
+            63,
+            66,
+            68
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 15.65
+        },
+        {
+          "id": "net-03",
+          "page": 90,
+          "found": [
+            90,
+            115
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 17.25
+        },
+        {
+          "id": "net-04",
+          "page": 113,
+          "found": [
+            113,
+            121
+          ],
+          "cited": true,
+          "complete": false,
+          "retrieveMs": 15.48
+        },
+        {
+          "id": "net-05",
+          "page": 115,
+          "found": [
+            215,
+            291,
+            294
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 18.32
+        },
+        {
+          "id": "net-06",
+          "page": 136,
+          "found": [
+            130,
+            150,
+            151
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 14.58
+        },
+        {
+          "id": "net-07",
+          "page": 138,
+          "found": [
+            131,
+            138
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 26.84
+        },
+        {
+          "id": "net-08",
+          "page": 174,
+          "found": [
+            172,
+            178,
+            183
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 17.25
+        },
+        {
+          "id": "net-09",
+          "page": 196,
+          "found": [
+            200,
+            260,
+            262
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 19.11
+        },
+        {
+          "id": "net-10",
+          "page": 197,
+          "found": [
+            199,
+            275,
+            328
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 16.15
+        },
+        {
+          "id": "net-11",
+          "page": 206,
+          "found": [
+            132,
+            151,
+            299
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 11.49
+        },
+        {
+          "id": "net-12",
+          "page": 255,
+          "found": [
+            187,
+            192,
+            229
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 8.01
+        },
+        {
+          "id": "net-13",
+          "page": 273,
+          "found": [
+            186,
+            294
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 6.8
+        },
+        {
+          "id": "net-14",
+          "page": 285,
+          "found": [
+            285,
+            289,
+            300
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 7.97
+        },
+        {
+          "id": "net-15",
+          "page": 306,
+          "found": [
+            306
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 8.16
+        },
+        {
+          "id": "net-16",
+          "page": null,
+          "found": [
+            2,
+            143,
+            305
+          ],
+          "cited": null,
+          "complete": null,
+          "retrieveMs": 10.87
+        }
+      ],
+      "resources": {
+        "startRamMiB": 10827,
+        "startVramMiB": 7957,
+        "minRamMiB": 10129,
+        "minVramMiB": 7957
+      },
+      "indexReadyMs": 658.23
+    },
+    "fixed-mixed": {
+      "result": {
+        "n": 16,
+        "supported": 15,
+        "cite": 10,
+        "complete": 9,
+        "meanRetrievalMs": 19.66
+      },
+      "rows": [
+        {
+          "id": "net-01",
+          "page": 25,
+          "found": [
+            26,
+            27
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 68.66
+        },
+        {
+          "id": "net-02",
+          "page": 63,
+          "found": [
+            63,
+            66,
+            68
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 18.97
+        },
+        {
+          "id": "net-03",
+          "page": 90,
+          "found": [
+            90,
+            115
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 17.65
+        },
+        {
+          "id": "net-04",
+          "page": 113,
+          "found": [
+            113,
+            121
+          ],
+          "cited": true,
+          "complete": false,
+          "retrieveMs": 10.12
+        },
+        {
+          "id": "net-05",
+          "page": 115,
+          "found": [
+            63,
+            90,
+            116
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 17.62
+        },
+        {
+          "id": "net-06",
+          "page": 136,
+          "found": [
+            130,
+            136,
+            151
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 9.04
+        },
+        {
+          "id": "net-07",
+          "page": 138,
+          "found": [
+            138,
+            162
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 25.62
+        },
+        {
+          "id": "net-08",
+          "page": 174,
+          "found": [
+            172,
+            174,
+            178
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 16.27
+        },
+        {
+          "id": "net-09",
+          "page": 196,
+          "found": [
+            196,
+            233,
+            260
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 28.89
+        },
+        {
+          "id": "net-10",
+          "page": 197,
+          "found": [
+            198,
+            202,
+            237
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 18.25
+        },
+        {
+          "id": "net-11",
+          "page": 206,
+          "found": [
+            132,
+            197,
+            206
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 31.86
+        },
+        {
+          "id": "net-12",
+          "page": 255,
+          "found": [
+            187,
+            190,
+            229
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 13.23
+        },
+        {
+          "id": "net-13",
+          "page": 273,
+          "found": [
+            186,
+            272,
+            274
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 7.22
+        },
+        {
+          "id": "net-14",
+          "page": 285,
+          "found": [
+            285,
+            300
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 11.62
+        },
+        {
+          "id": "net-15",
+          "page": 306,
+          "found": [
+            306
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 10.13
+        },
+        {
+          "id": "net-16",
+          "page": null,
+          "found": [
+            2,
+            4,
+            5
+          ],
+          "cited": null,
+          "complete": null,
+          "retrieveMs": 9.47
+        }
+      ],
+      "resources": {
+        "startRamMiB": 10854,
+        "startVramMiB": 7957,
+        "minRamMiB": 10139,
+        "minVramMiB": 7957
+      },
+      "indexReadyMs": 612.17
+    },
+    "structured-dense": {
+      "result": {
+        "n": 16,
+        "supported": 15,
+        "cite": 10,
+        "complete": 10,
+        "meanRetrievalMs": 17.76
+      },
+      "rows": [
+        {
+          "id": "net-01",
+          "page": 25,
+          "found": [
+            24,
+            25,
+            26,
+            27,
+            186
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 66.43
+        },
+        {
+          "id": "net-02",
+          "page": 63,
+          "found": [
+            63,
+            66,
+            68
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 15.08
+        },
+        {
+          "id": "net-03",
+          "page": 90,
+          "found": [
+            89,
+            90,
+            115,
+            121
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 14.09
+        },
+        {
+          "id": "net-04",
+          "page": 113,
+          "found": [
+            113,
+            114,
+            121
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 13.71
+        },
+        {
+          "id": "net-05",
+          "page": 115,
+          "found": [
+            271,
+            272,
+            283,
+            289
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 14.61
+        },
+        {
+          "id": "net-06",
+          "page": 136,
+          "found": [
+            136,
+            138,
+            139,
+            151
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 16.08
+        },
+        {
+          "id": "net-07",
+          "page": 138,
+          "found": [
+            138,
+            258
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 21.49
+        },
+        {
+          "id": "net-08",
+          "page": 174,
+          "found": [
+            174,
+            176,
+            177,
+            178
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 19.94
+        },
+        {
+          "id": "net-09",
+          "page": 196,
+          "found": [
+            195,
+            232,
+            233
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 19.95
+        },
+        {
+          "id": "net-10",
+          "page": 197,
+          "found": [
+            14,
+            15,
+            237,
+            275
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 18.37
+        },
+        {
+          "id": "net-11",
+          "page": 206,
+          "found": [
+            283,
+            299
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 16.2
+        },
+        {
+          "id": "net-12",
+          "page": 255,
+          "found": [
+            187,
+            188,
+            198
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 11.83
+        },
+        {
+          "id": "net-13",
+          "page": 273,
+          "found": [
+            186,
+            187,
+            273,
+            294,
+            295
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 8.88
+        },
+        {
+          "id": "net-14",
+          "page": 285,
+          "found": [
+            284,
+            285,
+            300
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 8.13
+        },
+        {
+          "id": "net-15",
+          "page": 306,
+          "found": [
+            306,
+            307
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 8.43
+        },
+        {
+          "id": "net-16",
+          "page": null,
+          "found": [
+            1,
+            2,
+            69,
+            116,
+            117
+          ],
+          "cited": null,
+          "complete": null,
+          "retrieveMs": 10.88
+        }
+      ],
+      "resources": {
+        "startRamMiB": 10843,
+        "startVramMiB": 7957,
+        "minRamMiB": 10189,
+        "minVramMiB": 7957
+      },
+      "indexReadyMs": 562.03
+    },
+    "structured-mixed": {
+      "result": {
+        "n": 16,
+        "supported": 15,
+        "cite": 14,
+        "complete": 14,
+        "meanRetrievalMs": 17.01
+      },
+      "rows": [
+        {
+          "id": "net-01",
+          "page": 25,
+          "found": [
+            24,
+            25,
+            26,
+            27
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 73.24
+        },
+        {
+          "id": "net-02",
+          "page": 63,
+          "found": [
+            63,
+            66
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 16.37
+        },
+        {
+          "id": "net-03",
+          "page": 90,
+          "found": [
+            89,
+            90,
+            115,
+            121
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 14.99
+        },
+        {
+          "id": "net-04",
+          "page": 113,
+          "found": [
+            113,
+            114,
+            121
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 8.9
+        },
+        {
+          "id": "net-05",
+          "page": 115,
+          "found": [
+            115,
+            116,
+            117,
+            271,
+            272
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 14.22
+        },
+        {
+          "id": "net-06",
+          "page": 136,
+          "found": [
+            130,
+            136,
+            151
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 14.92
+        },
+        {
+          "id": "net-07",
+          "page": 138,
+          "found": [
+            138,
+            162
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 23.5
+        },
+        {
+          "id": "net-08",
+          "page": 174,
+          "found": [
+            174,
+            176,
+            178
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 9.84
+        },
+        {
+          "id": "net-09",
+          "page": 196,
+          "found": [
+            195,
+            196,
+            233
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 21.16
+        },
+        {
+          "id": "net-10",
+          "page": 197,
+          "found": [
+            197,
+            198,
+            237
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 15.75
+        },
+        {
+          "id": "net-11",
+          "page": 206,
+          "found": [
+            206,
+            209,
+            299
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 10.98
+        },
+        {
+          "id": "net-12",
+          "page": 255,
+          "found": [
+            187,
+            188,
+            190,
+            198
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 8.79
+        },
+        {
+          "id": "net-13",
+          "page": 273,
+          "found": [
+            272,
+            273,
+            289
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 8.31
+        },
+        {
+          "id": "net-14",
+          "page": 285,
+          "found": [
+            284,
+            285,
+            300
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 8.12
+        },
+        {
+          "id": "net-15",
+          "page": 306,
+          "found": [
+            306,
+            307
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 10.33
+        },
+        {
+          "id": "net-16",
+          "page": null,
+          "found": [
+            1,
+            2,
+            4,
+            5
+          ],
+          "cited": null,
+          "complete": null,
+          "retrieveMs": 12.78
+        }
+      ],
+      "resources": {
+        "startRamMiB": 10874,
+        "startVramMiB": 7957,
+        "minRamMiB": 10161,
+        "minVramMiB": 7957
+      },
+      "indexReadyMs": 557.85
+    }
+  },
+  "answers": {
+    "fixed-dense": {
+      "result": {
+        "n": 16,
+        "supported": 15,
+        "cite": 6,
+        "complete": 5,
+        "meanRetrievalMs": 29.49,
+        "answerMatches": 6,
+        "refused": 1,
+        "meanFirstMs": 2899,
+        "meanTotalMs": 3548.62,
+        "strictCorrect": 9,
+        "correctWithCompleteEvidence": 5
+      },
+      "rows": [
+        {
+          "id": "net-01",
+          "page": 25,
+          "found": [
+            24,
+            26,
+            27
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 104.81,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 3679,
+          "totalMs": 4962,
+          "gpu": 841,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-02",
+          "page": 63,
+          "found": [
+            63,
+            66,
+            68
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 24.77,
+          "passMatch": true,
+          "rawMatch": true,
+          "firstMs": 3348,
+          "totalMs": 4304,
+          "gpu": 799,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-03",
+          "page": 90,
+          "found": [
+            90,
+            115
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 24.53,
+          "passMatch": true,
+          "rawMatch": true,
+          "firstMs": 3456,
+          "totalMs": 4629,
+          "gpu": 1051,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-04",
+          "page": 113,
+          "found": [
+            113,
+            121
+          ],
+          "cited": true,
+          "complete": false,
+          "retrieveMs": 25.5,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 3402,
+          "totalMs": 3715,
+          "gpu": 211,
+          "strictCorrect": false
+        },
+        {
+          "id": "net-05",
+          "page": 115,
+          "found": [
+            215,
+            291,
+            294
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 25.0,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 2332,
+          "totalMs": 2600,
+          "gpu": 211,
+          "strictCorrect": false
+        },
+        {
+          "id": "net-06",
+          "page": 136,
+          "found": [
+            130,
+            150,
+            151
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 26.33,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 3285,
+          "totalMs": 3893,
+          "gpu": 715,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-07",
+          "page": 138,
+          "found": [
+            131,
+            138
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 27.64,
+          "passMatch": true,
+          "rawMatch": true,
+          "firstMs": 3127,
+          "totalMs": 3948,
+          "gpu": 673,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-08",
+          "page": 174,
+          "found": [
+            172,
+            178,
+            183
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 26.52,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 3137,
+          "totalMs": 4318,
+          "gpu": 1009,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-09",
+          "page": 196,
+          "found": [
+            200,
+            260,
+            262
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 22.88,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 2773,
+          "totalMs": 3075,
+          "gpu": 211,
+          "strictCorrect": false
+        },
+        {
+          "id": "net-10",
+          "page": 197,
+          "found": [
+            199,
+            275,
+            328
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 16.84,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 2239,
+          "totalMs": 2461,
+          "gpu": 211,
+          "strictCorrect": false
+        },
+        {
+          "id": "net-11",
+          "page": 206,
+          "found": [
+            132,
+            151,
+            299
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 22.74,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 2648,
+          "totalMs": 2908,
+          "gpu": 211,
+          "strictCorrect": false
+        },
+        {
+          "id": "net-12",
+          "page": 255,
+          "found": [
+            187,
+            192,
+            229
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 21.55,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 2332,
+          "totalMs": 2628,
+          "gpu": 253,
+          "strictCorrect": false
+        },
+        {
+          "id": "net-13",
+          "page": 273,
+          "found": [
+            186,
+            294
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 20.35,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 2304,
+          "totalMs": 2602,
+          "gpu": 253,
+          "strictCorrect": false
+        },
+        {
+          "id": "net-14",
+          "page": 285,
+          "found": [
+            285,
+            289,
+            300
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 21.93,
+          "passMatch": true,
+          "rawMatch": true,
+          "firstMs": 2833,
+          "totalMs": 3527,
+          "gpu": 673,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-15",
+          "page": 306,
+          "found": [
+            306
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 24.72,
+          "passMatch": true,
+          "rawMatch": true,
+          "firstMs": 2483,
+          "totalMs": 3869,
+          "gpu": 1177,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-16",
+          "page": null,
+          "found": [
+            2,
+            143,
+            305
+          ],
+          "cited": null,
+          "complete": null,
+          "retrieveMs": 35.66,
+          "passMatch": true,
+          "rawMatch": true,
+          "firstMs": 3006,
+          "totalMs": 3339,
+          "gpu": 253,
+          "strictCorrect": true
+        }
+      ],
+      "resources": {
+        "startRamMiB": 11618,
+        "startVramMiB": 7957,
+        "minRamMiB": 4342,
+        "minVramMiB": 4417
+      },
+      "indexReadyMs": 530.92
+    },
+    "fixed-mixed": {
+      "result": {
+        "n": 16,
+        "supported": 15,
+        "cite": 10,
+        "complete": 9,
+        "meanRetrievalMs": 28.7,
+        "answerMatches": 7,
+        "refused": 1,
+        "meanFirstMs": 3133.44,
+        "meanTotalMs": 3766.5,
+        "strictCorrect": 10,
+        "correctWithCompleteEvidence": 8
+      },
+      "rows": [
+        {
+          "id": "net-01",
+          "page": 25,
+          "found": [
+            26,
+            27
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 93.62,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 3595,
+          "totalMs": 4972,
+          "gpu": 841,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-02",
+          "page": 63,
+          "found": [
+            63,
+            66,
+            68
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 27.87,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 3351,
+          "totalMs": 4261,
+          "gpu": 799,
+          "strictCorrect": false
+        },
+        {
+          "id": "net-03",
+          "page": 90,
+          "found": [
+            90,
+            115
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 28.99,
+          "passMatch": true,
+          "rawMatch": true,
+          "firstMs": 3886,
+          "totalMs": 3889,
+          "gpu": 379,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-04",
+          "page": 113,
+          "found": [
+            113,
+            121
+          ],
+          "cited": true,
+          "complete": false,
+          "retrieveMs": 28.01,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 3324,
+          "totalMs": 3547,
+          "gpu": 211,
+          "strictCorrect": false
+        },
+        {
+          "id": "net-05",
+          "page": 115,
+          "found": [
+            63,
+            90,
+            116
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 25.28,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 2622,
+          "totalMs": 2860,
+          "gpu": 211,
+          "strictCorrect": false
+        },
+        {
+          "id": "net-06",
+          "page": 136,
+          "found": [
+            130,
+            136,
+            151
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 24.58,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 3330,
+          "totalMs": 3791,
+          "gpu": 589,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-07",
+          "page": 138,
+          "found": [
+            138,
+            162
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 21.62,
+          "passMatch": true,
+          "rawMatch": true,
+          "firstMs": 3177,
+          "totalMs": 3943,
+          "gpu": 673,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-08",
+          "page": 174,
+          "found": [
+            172,
+            174,
+            178
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 27.04,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 3160,
+          "totalMs": 4100,
+          "gpu": 799,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-09",
+          "page": 196,
+          "found": [
+            196,
+            233,
+            260
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 30.84,
+          "passMatch": true,
+          "rawMatch": true,
+          "firstMs": 3328,
+          "totalMs": 4372,
+          "gpu": 925,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-10",
+          "page": 197,
+          "found": [
+            198,
+            202,
+            237
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 22.46,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 3070,
+          "totalMs": 3402,
+          "gpu": 211,
+          "strictCorrect": false
+        },
+        {
+          "id": "net-11",
+          "page": 206,
+          "found": [
+            132,
+            197,
+            206
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 21.62,
+          "passMatch": true,
+          "rawMatch": true,
+          "firstMs": 3343,
+          "totalMs": 4320,
+          "gpu": 967,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-12",
+          "page": 255,
+          "found": [
+            187,
+            190,
+            229
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 21.57,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 2957,
+          "totalMs": 3296,
+          "gpu": 253,
+          "strictCorrect": false
+        },
+        {
+          "id": "net-13",
+          "page": 273,
+          "found": [
+            186,
+            272,
+            274
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 21.74,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 2440,
+          "totalMs": 2702,
+          "gpu": 253,
+          "strictCorrect": false
+        },
+        {
+          "id": "net-14",
+          "page": 285,
+          "found": [
+            285,
+            300
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 23.72,
+          "passMatch": true,
+          "rawMatch": true,
+          "firstMs": 2753,
+          "totalMs": 3548,
+          "gpu": 673,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-15",
+          "page": 306,
+          "found": [
+            306
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 25.47,
+          "passMatch": true,
+          "rawMatch": true,
+          "firstMs": 2681,
+          "totalMs": 3809,
+          "gpu": 1009,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-16",
+          "page": null,
+          "found": [
+            2,
+            4,
+            5
+          ],
+          "cited": null,
+          "complete": null,
+          "retrieveMs": 14.75,
+          "passMatch": true,
+          "rawMatch": true,
+          "firstMs": 3118,
+          "totalMs": 3452,
+          "gpu": 253,
+          "strictCorrect": true
+        }
+      ],
+      "resources": {
+        "startRamMiB": 11867,
+        "startVramMiB": 7957,
+        "minRamMiB": 4575,
+        "minVramMiB": 4417
+      },
+      "indexReadyMs": 547.84
+    },
+    "structured-dense": {
+      "result": {
+        "n": 16,
+        "supported": 15,
+        "cite": 10,
+        "complete": 10,
+        "meanRetrievalMs": 28.71,
+        "answerMatches": 8,
+        "refused": 1,
+        "meanFirstMs": 3245.88,
+        "meanTotalMs": 4175.88,
+        "strictCorrect": 11,
+        "correctWithCompleteEvidence": 9
+      },
+      "rows": [
+        {
+          "id": "net-01",
+          "page": 25,
+          "found": [
+            24,
+            25,
+            26,
+            27,
+            186
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 116.58,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 4975,
+          "totalMs": 6400,
+          "gpu": 631,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-02",
+          "page": 63,
+          "found": [
+            63,
+            66,
+            68
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 27.95,
+          "passMatch": true,
+          "rawMatch": true,
+          "firstMs": 2928,
+          "totalMs": 4093,
+          "gpu": 799,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-03",
+          "page": 90,
+          "found": [
+            89,
+            90,
+            115,
+            121
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 25.88,
+          "passMatch": true,
+          "rawMatch": true,
+          "firstMs": 2577,
+          "totalMs": 4034,
+          "gpu": 967,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-04",
+          "page": 113,
+          "found": [
+            113,
+            114,
+            121
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 21.28,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 3298,
+          "totalMs": 4186,
+          "gpu": 631,
+          "strictCorrect": false
+        },
+        {
+          "id": "net-05",
+          "page": 115,
+          "found": [
+            271,
+            272,
+            283,
+            289
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 20.87,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 3605,
+          "totalMs": 4007,
+          "gpu": 253,
+          "strictCorrect": false
+        },
+        {
+          "id": "net-06",
+          "page": 136,
+          "found": [
+            136,
+            138,
+            139,
+            151
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 23.25,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 3885,
+          "totalMs": 4357,
+          "gpu": 547,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-07",
+          "page": 138,
+          "found": [
+            138,
+            258
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 24.16,
+          "passMatch": true,
+          "rawMatch": true,
+          "firstMs": 3317,
+          "totalMs": 4473,
+          "gpu": 799,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-08",
+          "page": 174,
+          "found": [
+            174,
+            176,
+            177,
+            178
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 22.37,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 3056,
+          "totalMs": 4214,
+          "gpu": 799,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-09",
+          "page": 196,
+          "found": [
+            195,
+            232,
+            233
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 19.66,
+          "passMatch": true,
+          "rawMatch": true,
+          "firstMs": 3346,
+          "totalMs": 4862,
+          "gpu": 1051,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-10",
+          "page": 197,
+          "found": [
+            14,
+            15,
+            237,
+            275
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 20.28,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 2957,
+          "totalMs": 3319,
+          "gpu": 211,
+          "strictCorrect": false
+        },
+        {
+          "id": "net-11",
+          "page": 206,
+          "found": [
+            283,
+            299
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 27.37,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 2428,
+          "totalMs": 2992,
+          "gpu": 547,
+          "strictCorrect": false
+        },
+        {
+          "id": "net-12",
+          "page": 255,
+          "found": [
+            187,
+            188,
+            198
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 21.65,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 3247,
+          "totalMs": 3661,
+          "gpu": 253,
+          "strictCorrect": false
+        },
+        {
+          "id": "net-13",
+          "page": 273,
+          "found": [
+            186,
+            187,
+            273,
+            294,
+            295
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 16.62,
+          "passMatch": true,
+          "rawMatch": true,
+          "firstMs": 3298,
+          "totalMs": 4323,
+          "gpu": 715,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-14",
+          "page": 285,
+          "found": [
+            284,
+            285,
+            300
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 25.88,
+          "passMatch": true,
+          "rawMatch": true,
+          "firstMs": 2699,
+          "totalMs": 3599,
+          "gpu": 673,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-15",
+          "page": 306,
+          "found": [
+            306,
+            307
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 20.85,
+          "passMatch": true,
+          "rawMatch": true,
+          "firstMs": 3419,
+          "totalMs": 5063,
+          "gpu": 1051,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-16",
+          "page": null,
+          "found": [
+            1,
+            2,
+            69,
+            116,
+            117
+          ],
+          "cited": null,
+          "complete": null,
+          "retrieveMs": 24.78,
+          "passMatch": true,
+          "rawMatch": true,
+          "firstMs": 2899,
+          "totalMs": 3231,
+          "gpu": 253,
+          "strictCorrect": true
+        }
+      ],
+      "resources": {
+        "startRamMiB": 11951,
+        "startVramMiB": 7957,
+        "minRamMiB": 4445,
+        "minVramMiB": 3976
+      },
+      "indexReadyMs": 549.38
+    },
+    "structured-mixed": {
+      "result": {
+        "n": 16,
+        "supported": 15,
+        "cite": 14,
+        "complete": 14,
+        "meanRetrievalMs": 26.5,
+        "answerMatches": 10,
+        "refused": 1,
+        "meanFirstMs": 3283.44,
+        "meanTotalMs": 4123.25,
+        "strictCorrect": 12,
+        "correctWithCompleteEvidence": 11
+      },
+      "rows": [
+        {
+          "id": "net-01",
+          "page": 25,
+          "found": [
+            24,
+            25,
+            26,
+            27
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 76.59,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 3708,
+          "totalMs": 4768,
+          "gpu": 841,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-02",
+          "page": 63,
+          "found": [
+            63,
+            66
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 22.23,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 3857,
+          "totalMs": 4646,
+          "gpu": 799,
+          "strictCorrect": false
+        },
+        {
+          "id": "net-03",
+          "page": 90,
+          "found": [
+            89,
+            90,
+            115,
+            121
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 18.48,
+          "passMatch": true,
+          "rawMatch": true,
+          "firstMs": 3095,
+          "totalMs": 4084,
+          "gpu": 1051,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-04",
+          "page": 113,
+          "found": [
+            113,
+            114,
+            121
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 21.4,
+          "passMatch": true,
+          "rawMatch": true,
+          "firstMs": 2997,
+          "totalMs": 4026,
+          "gpu": 1009,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-05",
+          "page": 115,
+          "found": [
+            115,
+            116,
+            117,
+            271,
+            272
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 19.66,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 3155,
+          "totalMs": 3358,
+          "gpu": 211,
+          "strictCorrect": false
+        },
+        {
+          "id": "net-06",
+          "page": 136,
+          "found": [
+            130,
+            136,
+            151
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 17.81,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 3462,
+          "totalMs": 3818,
+          "gpu": 547,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-07",
+          "page": 138,
+          "found": [
+            138,
+            162
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 15.5,
+          "passMatch": true,
+          "rawMatch": true,
+          "firstMs": 2972,
+          "totalMs": 3803,
+          "gpu": 841,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-08",
+          "page": 174,
+          "found": [
+            174,
+            176,
+            178
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 17.58,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 2831,
+          "totalMs": 3636,
+          "gpu": 799,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-09",
+          "page": 196,
+          "found": [
+            195,
+            196,
+            233
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 25.5,
+          "passMatch": true,
+          "rawMatch": true,
+          "firstMs": 3469,
+          "totalMs": 4992,
+          "gpu": 1303,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-10",
+          "page": 197,
+          "found": [
+            197,
+            198,
+            237
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 27.63,
+          "passMatch": true,
+          "rawMatch": true,
+          "firstMs": 2971,
+          "totalMs": 4177,
+          "gpu": 1009,
+          "strictCorrect": false
+        },
+        {
+          "id": "net-11",
+          "page": 206,
+          "found": [
+            206,
+            209,
+            299
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 33.56,
+          "passMatch": true,
+          "rawMatch": true,
+          "firstMs": 3056,
+          "totalMs": 4143,
+          "gpu": 1135,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-12",
+          "page": 255,
+          "found": [
+            187,
+            188,
+            190,
+            198
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 17.78,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 3099,
+          "totalMs": 3425,
+          "gpu": 253,
+          "strictCorrect": false
+        },
+        {
+          "id": "net-13",
+          "page": 273,
+          "found": [
+            272,
+            273,
+            289
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 22.37,
+          "passMatch": true,
+          "rawMatch": true,
+          "firstMs": 4213,
+          "totalMs": 5067,
+          "gpu": 673,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-14",
+          "page": 285,
+          "found": [
+            284,
+            285,
+            300
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 20.33,
+          "passMatch": true,
+          "rawMatch": true,
+          "firstMs": 3370,
+          "totalMs": 4225,
+          "gpu": 673,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-15",
+          "page": 306,
+          "found": [
+            306,
+            307
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 28.72,
+          "passMatch": true,
+          "rawMatch": true,
+          "firstMs": 3558,
+          "totalMs": 4790,
+          "gpu": 1051,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-16",
+          "page": null,
+          "found": [
+            1,
+            2,
+            4,
+            5
+          ],
+          "cited": null,
+          "complete": null,
+          "retrieveMs": 38.9,
+          "passMatch": true,
+          "rawMatch": true,
+          "firstMs": 2722,
+          "totalMs": 3014,
+          "gpu": 253,
+          "strictCorrect": true
+        }
+      ],
+      "resources": {
+        "startRamMiB": 11476,
+        "startVramMiB": 7957,
+        "minRamMiB": 4033,
+        "minVramMiB": 3913
+      },
+      "indexReadyMs": 518.19
+    }
+  },
+  "holdout": {
+    "retrieval": {
+      "result": {
+        "n": 8,
+        "supported": 7,
+        "cite": 5,
+        "complete": 4,
+        "meanRetrievalMs": 23.41
+      },
+      "rows": [
+        {
+          "id": "net-17",
+          "page": 45,
+          "found": [
+            418,
+            423,
+            429,
+            430
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 71.61
+        },
+        {
+          "id": "net-18",
+          "page": 141,
+          "found": [
+            140,
+            141
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 15.37
+        },
+        {
+          "id": "net-19",
+          "page": 198,
+          "found": [
+            197,
+            198,
+            200
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 15.67
+        },
+        {
+          "id": "net-20",
+          "page": 205,
+          "found": [
+            5,
+            199,
+            321
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 9.54
+        },
+        {
+          "id": "net-21",
+          "page": 275,
+          "found": [
+            275,
+            276,
+            300
+          ],
+          "cited": true,
+          "complete": false,
+          "retrieveMs": 15.34
+        },
+        {
+          "id": "net-22",
+          "page": 281,
+          "found": [
+            91,
+            281,
+            300
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 15.26
+        },
+        {
+          "id": "net-23",
+          "page": 370,
+          "found": [
+            369,
+            370,
+            371
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 25.47
+        },
+        {
+          "id": "net-24",
+          "page": null,
+          "found": [
+            5,
+            6,
+            204,
+            260,
+            261
+          ],
+          "cited": null,
+          "complete": null,
+          "retrieveMs": 18.98
+        }
+      ],
+      "resources": {
+        "startRamMiB": 10874,
+        "startVramMiB": 7957,
+        "minRamMiB": 10306,
+        "minVramMiB": 7957
+      },
+      "indexReadyMs": 592.01
+    },
+    "answers": {
+      "result": {
+        "n": 8,
+        "supported": 7,
+        "cite": 5,
+        "complete": 4,
+        "meanRetrievalMs": 28.17,
+        "answerMatches": 4,
+        "refused": 1,
+        "meanFirstMs": 3320.75,
+        "meanTotalMs": 3989.5,
+        "strictCorrect": 6,
+        "correctWithCompleteEvidence": 3
+      },
+      "rows": [
+        {
+          "id": "net-17",
+          "page": 45,
+          "found": [
+            418,
+            423,
+            429,
+            430
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 26.68,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 2529,
+          "totalMs": 3576,
+          "gpu": 841,
+          "strictCorrect": false
+        },
+        {
+          "id": "net-18",
+          "page": 141,
+          "found": [
+            140,
+            141
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 21.56,
+          "passMatch": true,
+          "rawMatch": true,
+          "firstMs": 4365,
+          "totalMs": 5508,
+          "gpu": 841,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-19",
+          "page": 198,
+          "found": [
+            197,
+            198,
+            200
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 32.27,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 3067,
+          "totalMs": 3600,
+          "gpu": 421,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-20",
+          "page": 205,
+          "found": [
+            5,
+            199,
+            321
+          ],
+          "cited": false,
+          "complete": false,
+          "retrieveMs": 28.59,
+          "passMatch": true,
+          "rawMatch": true,
+          "firstMs": 3642,
+          "totalMs": 3650,
+          "gpu": 127,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-21",
+          "page": 275,
+          "found": [
+            275,
+            276,
+            300
+          ],
+          "cited": true,
+          "complete": false,
+          "retrieveMs": 22.38,
+          "passMatch": true,
+          "rawMatch": true,
+          "firstMs": 2896,
+          "totalMs": 3227,
+          "gpu": 463,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-22",
+          "page": 281,
+          "found": [
+            91,
+            281,
+            300
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 28.11,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 3380,
+          "totalMs": 4502,
+          "gpu": 967,
+          "strictCorrect": true
+        },
+        {
+          "id": "net-23",
+          "page": 370,
+          "found": [
+            369,
+            370,
+            371
+          ],
+          "cited": true,
+          "complete": true,
+          "retrieveMs": 33.28,
+          "passMatch": false,
+          "rawMatch": false,
+          "firstMs": 3536,
+          "totalMs": 4326,
+          "gpu": 589,
+          "strictCorrect": false
+        },
+        {
+          "id": "net-24",
+          "page": null,
+          "found": [
+            5,
+            6,
+            204,
+            260,
+            261
+          ],
+          "cited": null,
+          "complete": null,
+          "retrieveMs": 32.49,
+          "passMatch": true,
+          "rawMatch": true,
+          "firstMs": 3151,
+          "totalMs": 3527,
+          "gpu": 253,
+          "strictCorrect": true
+        }
+      ],
+      "resources": {
+        "startRamMiB": 11789,
+        "startVramMiB": 7957,
+        "minRamMiB": 4322,
+        "minVramMiB": 3987
+      },
+      "indexReadyMs": 577.71
+    }
+  },
+  "regression": {
+    "correct": 6,
+    "total": 6,
+    "meanTotalMs": 1630.83
+  },
+  "limitations": [
+    "逐题严格答案由人工复核，证据依据事先登记的页码及必要关键词机械核对",
+    "题量有限，两套分块共享同一份存在错字的 OCR",
+    "PWR-01 未执行"
+  ]
+}

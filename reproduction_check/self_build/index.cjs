@@ -16,10 +16,10 @@ async function build({indexInput,app,evaluate,expression}) {
   const out=path.join(root,version);
   fs.mkdirSync(out,{recursive:true});
   const manifest={format,version,book:corp.book,sourceSha:corp.sourceSha,model,dtype:'q8',modelFiles:hashes,
-    engineSha,pageCount:corp.pages.length,layouts:{},defaultMode:'fixed-dense'};
+    engineSha,pageCount:corp.pages.length,layouts:{},defaultMode:'structured-mixed'};
   const current=path.join(root, corp.pages.length===440?'manifest.json':'sample-manifest.json');
   const cached=new Map();
-  if(fs.existsSync(current)){
+  try {
     const previous=JSON.parse(fs.readFileSync(current,'utf8'));
     if(previous.format===format && previous.engineSha===engineSha && JSON.stringify(previous.modelFiles)===JSON.stringify(hashes)){
       for(const spec of Object.values(previous.layouts)){
@@ -28,9 +28,12 @@ async function build({indexInput,app,evaluate,expression}) {
         if(sha(metadata)!==spec.files.chunks.sha || sha(data)!==spec.files.vectors.sha)continue;
         const oldChunks=JSON.parse(metadata);
         const vectors=new Float32Array(data.buffer,data.byteOffset,data.byteLength/4);
+        if(vectors.length!==oldChunks.length*spec.dim)continue;
         for(let i=0;i<oldChunks.length;i++)cached.set(oldChunks[i].text,vectors.subarray(i*spec.dim,(i+1)*spec.dim));
       }
     }
+  } catch (error) {
+    if(error.code!=='ENOENT') console.warn('无法复用旧索引，继续重建',error.message);
   }
   const encode=texts=>evaluate(expression(t=>window.embedBookBatch(t),texts));
   for (const [name,chunks] of Object.entries(corp.layouts)) {
