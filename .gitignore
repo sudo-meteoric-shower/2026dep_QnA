@@ -2,3 +2,6 @@
 /reproduction_check/edge-profile-*/
 /reproduction_check/*.log
 __pycache__/
+
+/reproduction_check/private/
+/voice_qa_local/book-index/
