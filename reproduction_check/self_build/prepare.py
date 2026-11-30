@@ -23,12 +23,32 @@ def normalize(text):
     return re.sub(r"\s+", " ", text).strip()
 
 
-def read_pages(first, last):
+def apply_corrections(pages, path):
+    corrections = json.loads(path.read_text(encoding="utf-8-sig"))
+    if corrections["sourceSha"] != SOURCE_SHA:
+        raise ValueError("校对文件不对应本版教材")
+    by_page = {page["pdfPage"]: page for page in pages}
+    for edit in corrections["edits"]:
+        page = by_page.get(edit["page"])
+        if page is None:
+            continue
+        before, after = edit["before"], edit["after"]
+        if not before or not after or sum(line["text"].count(before) for line in page["lines"]) != 1:
+            raise ValueError(f"OCR 校对原文没有唯一匹配，PDF 第 {edit['page']} 页")
+        for line in page["lines"]:
+            if before in line["text"]:
+                line["text"] = line["text"].replace(before, after, 1)
+                break
+
+
+def read_pages(first, last, corrections=None):
     raw = [json.loads((PRIVATE / "pages" / f"{n:03}.json").read_text(encoding="utf-8"))
            for n in range(first, last + 1)]
     errors = [p["pdfPage"] for p in raw if p["status"] == "error"]
     if errors:
         raise ValueError(f"OCR 失败页 {errors}")
+    if corrections is not None:
+        apply_corrections(raw, corrections)
     chapter = None
     for p in raw:
         n = p["pdfPage"]
@@ -112,10 +132,11 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--first", type=int, default=1)
     parser.add_argument("--last", type=int, default=PAGE_COUNT)
+    parser.add_argument("--corrections", type=Path, help="基于原扫描页校对的本地修订文件")
     args = parser.parse_args()
     if not 1 <= args.first <= args.last <= PAGE_COUNT:
         parser.error("PDF 页段无效")
-    pages = read_pages(args.first, args.last)
+    pages = read_pages(args.first, args.last, args.corrections)
     output = dict(book=BOOK, sourceSha=SOURCE_SHA, first=args.first, last=args.last,
                   pages=[{k:p[k] for k in ("pdfPage", "printed", "chapter", "status")} for p in pages],
                   layouts=dict(fixed=rows_for(fixed(pages)), structured=rows_for(structured(pages))))

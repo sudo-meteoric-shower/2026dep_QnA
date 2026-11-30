@@ -34,6 +34,21 @@ export function lexicalIndex(chunks) {
   return {lengths, postings};
 }
 
+function exactPhrases(query, postings, count) {
+  const phrases = new Map();
+  for (const word of query.normalize('NFKC').match(/[\p{Script=Han}]{4,}/gu) || []) {
+    const chars = Array.from(word);
+    for (let i=0;i+4<=chars.length;i++) {
+      const phrase = chars.slice(i,i+4).join('');
+      if (phrases.has(phrase)) continue;
+      const df = Math.min(...[0,1,2].map(offset =>
+        (postings[chars.slice(i+offset,i+offset+2).join('')]?.length || 0)/2));
+      if (df) phrases.set(phrase,Math.log(1+(count-df+.5)/(df+.5)));
+    }
+  }
+  return phrases;
+}
+
 export function selectEvidence(chunks, index, query, vector, mixed, limit=3) {
   const dot=(a,b)=>a.reduce((sum,value,i)=>sum+value*b[i],0);
   const dense=chunks.map((k,i)=>({i,score:dot(vector,k.embedding)}));
@@ -55,9 +70,20 @@ export function selectEvidence(chunks, index, query, vector, mixed, limit=3) {
     }
   }
   const fusion=new Map();
-  const add=ids=>ids.slice(0,24).forEach((id,rank)=>fusion.set(id,(fusion.get(id)||0)+1/(61+rank)));
-  add(dense.map(r=>r.i));
-  add([...lexical].sort((a,b)=>b[1]-a[1]||a[0]-b[0]).map(([id])=>id));
+  const add=(ids,weight)=>ids.slice(0,24).forEach((id,rank)=>fusion.set(id,(fusion.get(id)||0)+weight/(11+rank)));
+  add(dense.map(r=>r.i),1);
+  add([...lexical].sort((a,b)=>b[1]-a[1]||a[0]-b[0]).map(([id])=>id),1.5);
+  // Boost an exact multi-character match within the candidates, using rare bigrams as the weight.
+  const phrases=exactPhrases(query,postings,chunks.length);
+  for (const [id,score] of fusion) {
+    if (!phrases.size) break;
+    const text=chunks[id].text.normalize('NFKC').replace(/\s+/g,'');
+    let bonus=0;
+    for (const [phrase,idf] of phrases) {
+      if (text.includes(phrase)) bonus+=idf;
+    }
+    fusion.set(id,score+.004*bonus);
+  }
   const result=[];
   for (const [id,score] of [...fusion].sort((a,b)=>b[1]-a[1]||a[0]-b[0])) {
     const k=chunks[id];

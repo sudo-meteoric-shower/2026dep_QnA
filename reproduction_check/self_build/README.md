@@ -24,3 +24,15 @@ node reproduction_check/verify.cjs --compare=candidate --model=qwen3_17b --webgp
 ```
 
 日志保存在 reproduction_check/private。score.py 生成逐题页码、预登记关键词匹配与耗时摘要。关键词用于初筛，最终判分需要逐题检查答案方向和条件。以纸书页码为可读标签，PDF 物理页为对账键。
+
+## 扫描页校对
+
+可以按原书校对文本，再用同一套分块和模型重建索引。校对文件留在私有目录，包含教材 SHA-256、PDF 物理页、OCR 原字串和人工核对后的字串。根对象的键为 "sourceSha" 和 "edits"。每条改动包含 "page"、"before"、"after"。原字串必须恰好匹配该页的一处 OCR 行。
+
+    python reproduction_check/self_build/prepare.py --corrections path/to/local-corrections.json
+
+然后按上面的命令重新构建。构建器复用文本相同的向量，并通过新清单切换到校对后的索引。原始逐页 OCR 记录可继续用于复核和复现原版。
+
+## 优化评测
+
+[优化回归报告](优化回归报告.md) 记录排序改动、扫描页校验、生成诊断和新题成绩。使用 optimization_holdout.json 重跑未见题。可以用 --book-ranking-ref=af30b03 加载发布版排序，用 --book-manifest 指向已保存的基线清单。基线清单引用的版本目录仍需放在本机的 book-index 下。

@@ -46,6 +46,20 @@ const indexInput=process.argv.find(arg=>arg.startsWith('--build-book='))?.slice(
 const bookTest=process.argv.find(arg=>arg.startsWith('--test-book='))?.slice('--test-book='.length);
 const bookRetrieveOnly=process.argv.includes('--book-retrieve-only');
 const bookSmoke=process.argv.includes('--book-smoke');
+const bookTrace=process.argv.includes('--book-trace');
+const bookEvidence=process.argv.find(arg=>arg.startsWith('--book-evidence='))?.slice('--book-evidence='.length);
+if(bookTrace && !bookRetrieveOnly) throw new Error('候选排名诊断只能在单测检索时使用');
+if(bookEvidence && (!bookTest || bookRetrieveOnly)) throw new Error('定点证据对照需要运行整书生成');
+const bookRankingRef=process.argv.find(arg=>arg.startsWith('--book-ranking-ref='))?.slice('--book-ranking-ref='.length);
+const bookInstruction=process.argv.find(arg=>arg.startsWith('--book-instruction='))?.slice('--book-instruction='.length);
+if(bookRankingRef && (!bookTest || !/^[0-9a-f]{7,40}$/.test(bookRankingRef))) throw new Error('检索对照需要提交 SHA');
+if(bookInstruction && (!bookTest || bookRetrieveOnly)) throw new Error('生成指令对照需要运行整书生成');
+const bookVectorPath=process.argv.find(arg=>arg.startsWith('--book-query-vectors='))?.slice('--book-query-vectors='.length);
+if(bookVectorPath && (!bookTest || !webgpu || bookRetrieveOnly || bookSmoke)) throw new Error('预先编码的查询向量仅用于静音问答对照');
+const bookEvidenceOrder=process.argv.find(arg=>arg.startsWith('--book-evidence-order='))?.slice('--book-evidence-order='.length);
+if(bookEvidenceOrder && (!bookTest || bookRetrieveOnly || !['last','one'].includes(bookEvidenceOrder))) throw new Error('证据顺序对照参数无效');
+const bookManifest=process.argv.find(arg=>arg.startsWith('--book-manifest='))?.slice('--book-manifest='.length);
+if(bookManifest && !bookTest) throw new Error('索引清单对照需要运行整书测评');
 const bookMode=process.argv.find(arg=>arg.startsWith('--book-mode='))?.slice('--book-mode='.length);
 if(bookRetrieveOnly && (!bookTest || bookSmoke)) throw new Error('单测检索需指定教材题目且不能混用临时文件回归');
 if(bookTest && ((!webgpu && !bookRetrieveOnly) || comparison!=='candidate' || !/^(fixed|structured)-(dense|mixed)$/.test(bookMode||''))) throw new Error('整书测试需指定 GPU 后端及有效分块和检索模式');
@@ -65,6 +79,8 @@ if(!webgpu)params.set('backend','wasm');
 params.set('book',bookMode || 'off');
 const url = 'http://' + hostname + ':8000/voice_qa_assistant_local.html?' + params;
 const summary = {comparison,diagnostic,ortProbe,promptProbe,requestedThreads,loadedModelFiles:[],resources:{freeVramMiB:Number(gpuMemory),freeRamMiB:Math.round(freeRam/2**20)},errors: [], failedRequests: [], remoteRequests: [], checks: {}};
+if(bookTest) summary.bookTrial={mode:bookMode,rankingRef:bookRankingRef,manifestOverride:!!bookManifest,
+  reusedVectors:!!bookVectorPath,evidenceOrder:bookEvidenceOrder,instruction:bookInstruction,verifiedEvidence:!!bookEvidence};
 if(ortProbe) summary.wasmTrace=[];
 if(webgpu) summary.runtimeWarnings=[];
 const edgeArgs = [
@@ -179,6 +195,7 @@ async function collectAnswer(label) {
       contextTrial:window.testEvents.find(e=>e.type==='context-trial'),
       gpuSubmissions: window.gpuStart === undefined ? undefined : window.gpuSubmissions-window.gpuStart,
       raw: window.testEvents.find(e=>e.type==='raw-answer')?.text,
+      bookTrace:window.testEvents.find(e=>e.type==='book-trace')?.value,
       sourceShown:[...document.querySelectorAll('details > summary')].some(el => el.textContent.includes('RAG 引用来源'))};
   }));
   if(webgpu && !bookRetrieveOnly) assert(metrics.gpuSubmissions>0,label+' 生成期间未记录 GPU 命令提交');
@@ -286,6 +303,40 @@ async function run() {
       assert(html.includes(cleanup),'找不到答案清洗入口');
       html=html.replace(cleanup,'emit({type:"raw-answer",text:answer});'+cleanup);
     }
+    if(bookVectorPath){
+      const vectors=JSON.parse(fs.readFileSync(bookVectorPath,'utf8'));
+      const questions=JSON.parse(fs.readFileSync(bookTest,'utf8'));
+      for (const {question} of questions) {
+        const vector=Object.hasOwn(vectors,question) && vectors[question];
+        assert(Array.isArray(vector) && vector.length===512 && vector.every(Number.isFinite),'缺失或损坏的预编码向量');
+      }
+      const init='let book=null;';
+      const condition='if(m.useRag && (KB.length || combinedBook) && embed){';
+      const encode='const qv=Array.from(out.data);';
+      const embedLine='const out=await embed("为这个句子生成表示以用于检索相关文章："+q,{pooling:"mean",normalize:true});';
+      assert([init,condition,embedLine,encode].every(marker=>html.includes(marker)),'找不到预编码的检索对照入口');
+      html=html.replace(init,init+'const testVectors=new Map('+JSON.stringify(Object.entries(vectors))+');')
+        .replace(condition,condition.replace('&& embed','&& combinedBook'))
+        .replace(embedLine,'')
+        .replace(encode,'const qv=testVectors.get(q);');
+    }
+    if(bookTrace){
+      const anchor='const qv=Array.from(out.data);';
+      assert(html.includes(anchor),'找不到查询向量');
+      html=html.replace(anchor,anchor+'if(combinedBook) emit({type:"book-trace",value:{vector:qv}});');
+    }
+    if(bookInstruction){
+      const instruction='q+"\\n"+ragInstruction()';
+      assert(html.includes(instruction),'找不到教材生成指令');
+      html=html.replace(instruction,'q+"\\n"+(combinedBook ? '+JSON.stringify(bookInstruction)+' : ragInstruction())');
+    }
+    if(bookEvidence){
+      const supplied=JSON.parse(fs.readFileSync(bookEvidence,'utf8'));
+      const anchor='// Qwen3 系列需关闭思考';
+      assert(html.includes(anchor),'找不到生成入口');
+      html=html.replace(anchor,'const supplied=new Map('+JSON.stringify(Object.entries(supplied))+').get(q);'+
+        'if(supplied) {sources=[supplied]; evidence="资料1（"+supplied.source+"）："+supplied.text;}'+anchor);
+    }
     if(bookRetrieveOnly){
       const edge='emit({type:"retrieval-done",ms:performance.now()-bookRetrievalStart});';
       assert(html.includes(edge),'找不到检索完成点');
@@ -308,6 +359,12 @@ async function run() {
         html=html.replace(threadOption,'wasm.numThreads = '+Number(requestedThreads)+';');
       }
     }
+    if(bookEvidenceOrder){
+      const anchor='evidence=ranked.map((r,i)';
+      assert(html.includes(anchor),'找不到证据顺序入口');
+      const rows=bookEvidenceOrder==='last'?'[...ranked].reverse()':'ranked.slice(0,1)';
+      html=html.replace(anchor,'evidence='+rows+'.map((r,i)');
+    }
     if (studySet) {
       const original = '请只给出有依据的答案。';
       const marker = '          let system=m.system';
@@ -319,18 +376,29 @@ async function run() {
       assert(html.includes('window.studyPrompt ?'), '回答指令未接入');
     }
     const body=Buffer.from(html,'utf8').toString('base64');
+    const searchURL=new URL('./book-search.mjs',url).href;
+    const manifestURL=new URL('./book-index/manifest.json',url).href;
+    const manifest=bookManifest && fs.readFileSync(bookManifest).toString('base64');
+    const originalRanking=bookRankingRef && execFileSync('git',['show',bookRankingRef+':voice_qa_local/book-search.mjs'],
+      {cwd:path.dirname(app),windowsHide:true}).toString('base64');
     ws.addEventListener('message',({data})=>{
       const event=JSON.parse(data);
       if(event.method==='Fetch.requestPaused'){
+        const requestURL=event.params.request.url;
+        const isSearch=requestURL===searchURL;
+        const isManifest=requestURL===manifestURL;
         cdp('Fetch.fulfillRequest',{requestId:event.params.requestId,responseCode:200,
           responseHeaders:[
-            {name:'Content-Type',value:'text/html; charset=utf-8'},
+            {name:'Content-Type',value:isSearch?'text/javascript; charset=utf-8':isManifest?'application/json':'text/html; charset=utf-8'},
             {name:'Cross-Origin-Opener-Policy',value:'same-origin'},
             {name:'Cross-Origin-Embedder-Policy',value:'require-corp'}
-          ],body}).catch(error=>summary.errors.push(error.message));
+          ],body:isSearch?originalRanking:isManifest?manifest:body}).catch(error=>summary.errors.push(error.message));
       }
     });
-    await cdp('Fetch.enable',{patterns:[{urlPattern:url,resourceType:'Document'}]});
+    const patterns=[{urlPattern:url,resourceType:'Document'}];
+    if(originalRanking) patterns.push({urlPattern:searchURL,resourceType:'Script'});
+    if(manifest) patterns.push({urlPattern:manifestURL});
+    await cdp('Fetch.enable',{patterns});
   }
   if (webgpu) {
     await cdp('Page.addScriptToEvaluateOnNewDocument',{source:expression(() => {
@@ -415,12 +483,12 @@ async function run() {
     if(ortProbe && !comparison) return;
   }
   if(bookTest) {
-    await button('#embBtn');
+    if(!bookVectorPath) await button('#embBtn');
     if(!bookRetrieveOnly) await button('#llmBtn');
   } else {
     await button('button[onclick="loadAll()"]');
   }
-  for (const kind of bookRetrieveOnly?['emb']:bookTest?['llm','emb']:['asr','llm','emb']) {
+  for (const kind of bookVectorPath?['llm']:bookRetrieveOnly?['emb']:bookTest?['llm','emb']:['asr','llm','emb']) {
     if(!summary.checks[kind]) log(kind,await waitEvent(kind+'-ready'));
   }
   if(webgpu && !bookRetrieveOnly) assert(summary.checks.llm.backend==='webgpu' && summary.checks.llm.vendor==='nvidia','未验证到 NVIDIA WebGPU 问答引擎');
@@ -432,6 +500,7 @@ async function run() {
   if(bookTest){
     await cdp('HeapProfiler.collectGarbage');
     if(bookRetrieveOnly) await evaluate("state.llm='ready'");
+    if(bookVectorPath) await evaluate("state.emb='ready'");
     const book=await waitEvent('book-ready');
     log('book',book);
     const questions=JSON.parse(fs.readFileSync(bookTest,'utf8'));
@@ -449,6 +518,7 @@ async function run() {
       assert(await evaluate('state.bookCount>0&&Object.keys(state.files).length===0'),'清空临时文件影响教材');
     }
     for(const item of questions) {
+      if(!bookRetrieveOnly) await cdp('HeapProfiler.collectGarbage');
       await answer(item.id,item.question,true);
       fs.writeFileSync(path.join(privateDir,'book-'+resultTag+'.json'),JSON.stringify(summary,null,2));
     }
