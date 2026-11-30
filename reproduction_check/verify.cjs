@@ -10,11 +10,13 @@ const comparison = process.argv.find(arg => arg.startsWith('--compare='))?.split
 const ortProbe=process.argv.find(arg=>arg.startsWith('--ort-probe='))?.split('=')[1];
 if(ortProbe && !['trace','single','no-opt','no-opt-single'].includes(ortProbe)) throw new Error('未知 WASM 探测模式');
 const requestedModel=process.argv.find(arg=>arg.startsWith('--model='))?.split('=')[1];
-const supportedModels=['qwen3_06b','qwen25_15b','qwen3_17b'];
+const supportedModels=['qwen3_06b','qwen25_15b','qwen3_17b','qwen3_4b_2507'];
 if(requestedModel && !supportedModels.includes(requestedModel)) throw new Error('未知问答模型');
 const questionId=process.argv.find(arg=>arg.startsWith('--question='))?.split('=')[1];
 if(questionId && !comparison) throw new Error('单题测试需要指定对照模式');
-const cdpTimeout=requestedModel==='qwen3_17b'?180000:60000;
+const qwenFourTrial=requestedModel==='qwen3_4b_2507';
+if(qwenFourTrial && (!webgpu || comparison!=='candidate')) throw new Error('Qwen3-4B 对照需要候选页面和 WebGPU');
+const cdpTimeout=requestedModel==='qwen3_17b'||qwenFourTrial?180000:60000;
 const switchAfterLoad=process.argv.includes('--switch-after-load');
 if(switchAfterLoad && (!comparison || !requestedModel)) throw new Error('切换测试需要指定对照模式和目标模型');
 const promptProbe=process.argv.find(arg=>arg.startsWith('--prompt-probe='))?.split('=')[1];
@@ -298,6 +300,7 @@ async function run() {
         ? fs.readFileSync(path.join(app,'voice_qa_assistant_local.html'),'utf8')
         : execFileSync('git',['show','76367a2:voice_qa_local/voice_qa_assistant_local.html'],
             {cwd:path.dirname(app),encoding:'utf8',windowsHide:true});
+    if(qwenFourTrial) html=require('./verify_qwen_4b.cjs').instrument(html);
     if(!diagnostic){
       const cleanup = 'answer=cleanAnswer(answer);';
       assert(html.includes(cleanup),'找不到答案清洗入口');
@@ -457,7 +460,7 @@ async function run() {
   const modelChoice=(ortProbe?'qwen3_17b':null) || requestedModel || (comparison==='small' || comparison==='candidate-small' ? 'qwen3_06b' : null);
   const chooseModel=async()=>{
     await evaluate(expression(model=>{
-      window.testEvents.length=0;
+      window.testEvents=window.testEvents.filter(event=>event.type!=='local-checked');
       document.getElementById('llmModel').value=model;
       onModelChange('llm');
     },modelChoice));
