@@ -206,6 +206,7 @@
   <!-- ============ Worker：真实模型推理 + RAG 检索 ============ -->
   <script type="module" id="engine-src">
     import * as BookSearch from "./book-search.mjs";
+    import * as BookQuery from "./book-query.mjs";
     import * as NativeChat from "./native-chat.mjs";
     const emit = msg => window.dispatchEvent(new CustomEvent("engine-msg", {detail:msg}));
     let HF;
@@ -491,7 +492,7 @@
             const out=await embed("为这个句子生成表示以用于检索相关文章："+q,{pooling:"mean",normalize:true});
             const qv=Array.from(out.data);
             const ranked=combinedBook
-              ? BookSearch.selectEvidence(combinedBook.chunks,combinedBook.index,q,qv,combinedBook.mode.endsWith("-mixed"))
+              ? await BookQuery.retrieve(combinedBook,q,qv,async query=>Array.from((await embed(BookSearch.queryPrefix+query,BookSearch.embeddingOptions)).data))
               : KB.map(k=>({k,score:cosine(qv,k.embedding)})).sort((a,b)=>b.score-a.score).slice(0,3);
             sources=ranked.map(r=>({source:r.k.source,score:r.score,text:r.k.text}));
             evidence=ranked.map((r,i)=>"资料"+(i+1)+"（"+r.k.source+"）："+r.k.text).join("\n");
