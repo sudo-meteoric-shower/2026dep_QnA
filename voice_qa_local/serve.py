@@ -8,12 +8,18 @@ Windows 的 Python MIME 表跟随系统注册表，.mjs 未注册会被当成 te
 """
 import argparse
 import http.server
+import json
 import os
-import socketserver
 import subprocess
 import sys
 from pathlib import Path
 from urllib.request import ProxyHandler, build_opener
+
+from native_llm import NativeLLM
+
+class LocalServer(http.server.ThreadingHTTPServer):
+    allow_reuse_address = os.name != "nt"
+
 
 class Handler(http.server.SimpleHTTPRequestHandler):
     extensions_map = {
@@ -24,6 +30,60 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         ".json": "application/json",
         ".html": "text/html",
     }
+
+    def send_json(self, status, payload):
+        data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        if self.path == "/api/llm/status" and self.server.native:
+            self.send_json(200, self.server.native.status())
+            return
+        super().do_GET()
+
+    def do_POST(self):
+        if not self.server.native or self.path not in ("/api/llm/load", "/api/llm/chat"):
+            self.send_json(404, {"error": "本地接口不可用。"})
+            return
+        host = f"127.0.0.1:{self.server.server_address[1]}"
+        if self.headers.get("Host") != host or self.headers.get("Origin") != "http://" + host:
+            self.send_json(403, {"error": "此接口仅供本机问答页面调用。"})
+            return
+        if self.headers.get_content_type() != "application/json":
+            self.send_json(415, {"error": "需要 JSON 请求。"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 32768:
+                raise ValueError("请求长度超出允许范围。")
+            body = json.loads(self.rfile.read(length))
+            if self.path.endswith("/load"):
+                self.send_json(200, self.server.native.load())
+                return
+            messages = body.get("messages") if isinstance(body, dict) else None
+            if (not isinstance(messages, list) or len(messages) != 2 or
+                    any(not isinstance(item, dict) or not isinstance(item.get("content"), str)
+                        or item.get("role") != role for item, role in zip(messages, ("system", "user")))):
+                raise ValueError("问答请求格式不正确。")
+            stream = self.server.native.chat(messages)
+        except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as error:
+            self.send_json(400 if isinstance(error, ValueError) else 503, {"error": str(error)})
+            return
+        try:
+            with stream:
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                self.end_headers()
+                for line in stream:
+                    self.wfile.write(line)
+                    self.wfile.flush()
+        except (ConnectionError, TimeoutError):
+            # 浏览器中断或上游断开时关闭本次请求。
+            pass
 
     def log_message(self, fmt, *args):
         sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
@@ -67,19 +127,21 @@ def serving_this_page(url):
         return False
 
 
-def run(open_gpu, prefer_mic_array=False):
+def run(open_gpu, prefer_mic_array=False, native_gpu=False):
     os.chdir(APP)
-    url = f"http://{ADDRESS[0]}:{ADDRESS[1]}/{PAGE}"
-    window_url = url + ("?mic=array" if prefer_mic_array else "")
-    socketserver.ThreadingTCPServer.allow_reuse_address = os.name != "nt"
+    address = (ADDRESS[0], 8001) if native_gpu else ADDRESS
+    url = f"http://{address[0]}:{address[1]}/{PAGE}"
+    options = (["backend=vulkan"] if native_gpu else []) + (["mic=array"] if prefer_mic_array else [])
+    window_url = url + ("?" + "&".join(options) if options else "")
     try:
-        server = socketserver.ThreadingTCPServer(ADDRESS, Handler)
+        server = LocalServer(address, Handler)
     except OSError:
         if open_gpu and serving_this_page(url):
             open_gpu_window(window_url)
             print("已复用本地服务，并打开 GPU 专用 Edge 窗口。", flush=True)
             return
         raise
+    server.native = NativeLLM(APP.parent) if native_gpu else None
     with server:
         if open_gpu:
             open_gpu_window(window_url)
@@ -89,14 +151,18 @@ def run(open_gpu, prefer_mic_array=False):
             server.serve_forever()
         except KeyboardInterrupt:
             pass
+        finally:
+            if server.native:
+                server.native.close()
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--open-gpu", action="store_true", help="用独立 Edge 配置打开问答页面")
     parser.add_argument("--prefer-mic-array", action="store_true", help="项目窗口优先使用麦克风阵列")
+    parser.add_argument("--native-gpu", action="store_true", help="在 8001 端口使用本机 Qwen3.5 Vulkan")
     try:
         args = parser.parse_args()
-        run(args.open_gpu, args.prefer_mic_array)
+        run(args.open_gpu, args.prefer_mic_array, args.native_gpu)
     except OSError as error:
         sys.exit(f"启动失败：{error}")

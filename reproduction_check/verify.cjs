@@ -4,6 +4,7 @@ const {spawn,execFileSync} = require('node:child_process');
 const runDir = path.resolve(__dirname);
 const app = path.join(runDir, '..', 'voice_qa_local');
 const webgpu = process.argv.includes('--webgpu');
+const nativeGpu = process.argv.includes('--native-gpu');
 const high=process.argv.includes('--high');
 const matrix=process.argv.includes('--matrix');
 const comparison = process.argv.find(arg => arg.startsWith('--compare='))?.split('=')[1];
@@ -26,6 +27,9 @@ if(requestedThreads && !['2','4','8','12','16'].includes(requestedThreads)) thro
 const monitorResources=process.argv.includes('--monitor-resources');
 if(monitorResources && !requestedThreads) throw new Error('资源对照需要指定线程数');
 if(webgpu && (!monitorResources || comparison!=='candidate')) throw new Error('WebGPU 测评需要候选页面与资源监控');
+if(nativeGpu && (webgpu || requestedModel || !monitorResources || comparison!=='candidate')) {
+  throw new Error('Vulkan 测评需要候选页面与资源监控，并使用固定的 Qwen3.5-4B');
+}
 const studySet = process.argv.find(arg=>arg.startsWith('--study-set='))?.slice('--study-set='.length);
 const studyEmbedding = process.argv.find(arg=>arg.startsWith('--study-emb='))?.slice('--study-emb='.length);
 if (studySet && (!/^[a-z0-9-]+$/.test(studySet) || !['small','base'].includes(studyEmbedding) || comparison!=='candidate')) throw new Error('无效的检索对照参数');
@@ -64,11 +68,11 @@ const bookManifest=process.argv.find(arg=>arg.startsWith('--book-manifest='))?.s
 if(bookManifest && !bookTest) throw new Error('索引清单对照需要运行整书测评');
 const bookMode=process.argv.find(arg=>arg.startsWith('--book-mode='))?.slice('--book-mode='.length);
 if(bookRetrieveOnly && (!bookTest || bookSmoke)) throw new Error('单测检索需指定教材题目且不能混用临时文件回归');
-if(bookTest && ((!webgpu && !bookRetrieveOnly) || comparison!=='candidate' || !/^(fixed|structured)-(dense|mixed)$/.test(bookMode||''))) throw new Error('整书测试需指定 GPU 后端及有效分块和检索模式');
+if(bookTest && ((!(webgpu || nativeGpu) && !bookRetrieveOnly) || comparison!=='candidate' || !/^(fixed|structured)-(dense|mixed)$/.test(bookMode||''))) throw new Error('整书测试需指定 GPU 后端及有效分块和检索模式');
 const privateDir=path.join(runDir,'private');
 const freeRam=require('node:os').freemem();
 console.log('启动前可用资源',gpuMemory+' MiB 显存',Math.round(freeRam/2**20)+' MiB 内存');
-if(Number(gpuMemory)<(webgpu?6144:512) || freeRam<(monitorResources?8:7)*2**30) throw new Error('可用资源不足，本轮未启动模型');
+if(Number(gpuMemory)<((webgpu || nativeGpu)?6144:512) || freeRam<(monitorResources?8:7)*2**30) throw new Error('可用资源不足，本轮未启动模型');
 const profile = fs.mkdtempSync(path.join(runDir, 'edge-profile-'));
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const shortVoiceRun = process.argv.includes('--short-voice');
@@ -77,9 +81,11 @@ const voiceOnly = shortVoiceRun || classroomVoiceRun;
 const fixture = audit || classroomVoiceRun ? 'voice_classroom.wav' : shortVoiceRun ? 'voice_short.wav' : 'voice_fixture.wav';
 const hostname = '127.0.0.1';
 const params=new URLSearchParams();
-if(!webgpu)params.set('backend','wasm');
+if(nativeGpu) params.set('backend','vulkan');
+else if(!webgpu)params.set('backend','wasm');
 params.set('book',bookMode || 'off');
-const url = 'http://' + hostname + ':8000/voice_qa_assistant_local.html?' + params;
+const origin = 'http://' + hostname + ':' + (nativeGpu ? 8001 : 8000);
+const url = origin + '/voice_qa_assistant_local.html?' + params;
 const summary = {comparison,diagnostic,ortProbe,promptProbe,requestedThreads,loadedModelFiles:[],resources:{freeVramMiB:Number(gpuMemory),freeRamMiB:Math.round(freeRam/2**20)},errors: [], failedRequests: [], remoteRequests: [], checks: {}};
 if(bookTest) summary.bookTrial={mode:bookMode,rankingRef:bookRankingRef,manifestOverride:!!bookManifest,
   reusedVectors:!!bookVectorPath,evidenceOrder:bookEvidenceOrder,instruction:bookInstruction,verifiedEvidence:!!bookEvidence};
@@ -94,7 +100,14 @@ const edgeArgs = [
   '--use-file-for-fake-audio-capture=' + path.join(runDir, fixture) + '%noloop',
   'about:blank'
 ];
-const server = spawn('python', ['-u','serve.py'], {cwd:app, windowsHide:true, stdio:['ignore','ignore','pipe']});
+const server = spawn('python', ['-u','serve.py',...(nativeGpu ? ['--native-gpu'] : [])],
+  {cwd:app, windowsHide:true, stdio:['ignore','ignore','pipe']});
+function stopServer() {
+  if(nativeGpu && server.pid && server.exitCode===null){
+    try {execFileSync('taskkill.exe',['/PID',String(server.pid),'/T','/F'],{windowsHide:true,stdio:'ignore',timeout:10000});}
+    catch {server.kill();}
+  }else server.kill();
+}
 server.stderr.pipe(fs.createWriteStream(path.join(runDir,'http.log')));
 const edge = spawn('C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', edgeArgs, {windowsHide:true, stdio:['ignore','ignore','pipe']});
 edge.stderr.pipe(fs.createWriteStream(path.join(runDir,'browser.log')));
@@ -120,7 +133,7 @@ if(monitorResources){
     // Edge 偶尔重启浏览器主进程，先经本次调试连接关闭同一实例。
     if(ws?.readyState===WebSocket.OPEN) ws.send(JSON.stringify({id:0,method:'Browser.close'}));
     stopBrowser();
-    server.kill();
+    stopServer();
     ws?.close();
     for(const callback of pending.values()) callback({error:{message}});
     pending.clear();
@@ -253,7 +266,7 @@ async function run() {
       const {requestId, request} = event.params;
       requests.set(requestId, request.url);
       if(diagnostic || ortProbe) requests.set(requestId+':method', request.method);
-      if (/^https?:/.test(request.url) && !request.url.startsWith('http://127.0.0.1:8000/')) summary.remoteRequests.push(request.url);
+      if (/^https?:/.test(request.url) && !request.url.startsWith(origin+'/')) summary.remoteRequests.push(request.url);
     }
     if (event.method === 'Network.responseReceived' &&
         ((diagnostic && event.params.response.url.includes('/models/Qwen2.5-1.5B-Instruct/')) ||
@@ -495,6 +508,7 @@ async function run() {
     if(!summary.checks[kind]) log(kind,await waitEvent(kind+'-ready'));
   }
   if(webgpu && !bookRetrieveOnly) assert(summary.checks.llm.backend==='webgpu' && summary.checks.llm.vendor==='nvidia','未验证到 NVIDIA WebGPU 问答引擎');
+  if(nativeGpu) assert(summary.checks.llm.backend==='vulkan' && /NVIDIA/.test(summary.checks.llm.device),'未验证到 NVIDIA Vulkan 问答引擎');
   if(switchAfterLoad){
     await chooseModel();
     await button('#llmBtn');
@@ -596,7 +610,7 @@ async function run() {
         fs.writeFileSync(resultFile,JSON.stringify(summary,null,2));
       }
     }
-    if(comparison) return;
+    if(comparison && !(nativeGpu && classroomVoiceRun)) return;
     await evaluate('window.testEvents.length=0;document.querySelector("#ragToggle").checked=false');
     await button('#micBtn');
     await pause(6500);
@@ -609,6 +623,7 @@ async function run() {
     await button('button[title="播报最新回答"]');
     log('speechCall',await evaluate('window.testSpeech'));
     log('synthesisIntercepted',true);
+    if(nativeGpu) return;
     const png=await cdp('Page.captureScreenshot',{format:'png'});
     if(!high) fs.writeFileSync(path.join(app,'界面预览.png'),Buffer.from(png.data,'base64'));
     return;
@@ -663,6 +678,6 @@ run().catch(e => {summary.failure=e.stack;console.error(e);process.exitCode=1;})
     ws.close();
   }
   stopBrowser();
-  server.kill();
+  stopServer();
   console.log('结束',summary.failure||'完成');
 });

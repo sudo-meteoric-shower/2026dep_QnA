@@ -1,5 +1,22 @@
 # 笔记本语音问答助手 v16
 
+## 3.5 GPU 启动
+
+双击 `启动3.5 GPU.bat`，打开本机独立 Edge 窗口。地址为 `http://127.0.0.1:8001/voice_qa_assistant_local.html?backend=vulkan&mic=array`。点击「全部加载」，等待 Qwen3.5-4B、Whisper 和 BGE 就绪再提问。网页把问题和检索结果交给本机进程，经 Vulkan 使用独立显卡生成文字。关闭本地服务时可按 Ctrl+C。原 WebGPU 和 WASM 的入口在下文。
+
+换电脑时先准备本地 BGE、Whisper 和教材索引，再准备以下文件。Vulkan 运行器只需解压，GPU 驱动需要能识别独显。
+
+| 文件 | 放置位置（仓库根目录下） | 发布地址 |
+| --- | --- | --- |
+| llama.cpp b12854 Windows Vulkan x64 ZIP 的解压文件 | `reproduction_check/private/model_trials/llama-b12854-vulkan/`，目录内应有 `llama-server.exe` 和随包 DLL | [官方发布](https://github.com/ggml-org/llama.cpp/releases/expanded_assets/b12854) |
+| Qwen3.5-4B-Q4_K_M.gguf | `reproduction_check/private/model_trials/models/` | [Unsloth 量化权重](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/blob/main/Qwen3.5-4B-Q4_K_M.gguf) |
+
+GGUF 的 SHA-256 为 `00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4`。对应运行器 ZIP 的 SHA-256 为 `64866c1c6d56d4ac9a9522061e6a0cc56b35bb7720649926f58b2afdb2571c94`。也可以设置 `VOICE_QA_LLAMA_SERVER` 和 `VOICE_QA_QWEN35_MODEL` 为文件的绝对路径。切换电脑时，教材索引请按[教材建库说明](../reproduction_check/self_build/README.md)重建或从原机复制。运行器、索引、权重和原始记录均由使用者存放在本机。
+
+本分支是本机 GPU 性能实验。老师原提示指定纯浏览器 WASM，相关交付取舍参见[模型试跑报告](../reproduction_check/self_build/模型试跑报告.md)。
+
+## 浏览器内推理
+
 双击 `启动本地服务.bat` 即可在 GPU 专用 Edge 窗口打开问答页。启动器会复用已经运行的项目服务；新启动服务时请保留命令窗口。专用窗口和日常使用的 Edge 可以同时打开。也可在本目录运行 `python serve.py --open-gpu --prefer-mic-array`。服务仅监听本机，提供 JavaScript 和 WASM 的 MIME 类型及浏览器多线程所需的响应头。本机普通 `python -m http.server 8000` 会把 .mjs 标成 text/plain，浏览器无法加载该模块。演示使用上述启动器。
 
 1. 本分支页面自动选中 Whisper-base、Qwen3-1.7B 和 bge-small-zh-v1.5。点击「全部加载」或各卡片的「加载」。顶部自检检查当前配置的本地文件，卡片「已就绪」表示推理管线已加载。
