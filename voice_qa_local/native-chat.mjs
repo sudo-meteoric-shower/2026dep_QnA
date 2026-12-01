@@ -28,7 +28,7 @@ export async function load() {
 export async function chat(messages, onDelta) {
   const response = await post("chat", {messages});
   const decoder = new TextDecoder();
-  let buffer = "", done = false;
+  let buffer = "", done = false, finishReason = null, usage = null;
   for await (const bytes of response.body) {
     buffer += decoder.decode(bytes, {stream:true});
     const lines = buffer.split(/\r?\n/);
@@ -42,9 +42,12 @@ export async function chat(messages, onDelta) {
       }
       const event = JSON.parse(payload);
       if (event.error) throw new Error(event.error.message || "本机问答推理失败。");
-      const text = event.choices?.[0]?.delta?.content;
-      if (text) onDelta(text);
+      const choice = event.choices?.[0];
+      if (choice?.finish_reason) finishReason = choice.finish_reason;
+      if (event.usage) usage = event.usage;
+      if (choice?.delta?.content) onDelta(choice.delta.content);
     }
   }
   if (!done) throw new Error("本机问答流意外结束，请重试。");
+  return {finishReason, usage};
 }

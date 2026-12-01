@@ -42,3 +42,24 @@ node reproduction_check/verify.cjs --compare=candidate --model=qwen3_17b --webgp
 预建教材启用混合检索时，程序从 `voice_qa_local/book-query.mjs` 读取本书已核对的缩写、中文名和 PDF 物理页。页码用于核对术语来源，排序仍使用现有分块内容。定义题在检索时补入全称和定义意图。两术语比较题分别编码和检索，再合并为最多三个证据块。模型接收用户原话以及这些片段，仍按证据作答。新增缩写时请核对原书用词和物理页。该词表的设置无需重建 BGE 索引。
 
 2026-11-30 用 [15 道定义和比较题](acronym_questions.json) 对照发布版。新版在浏览器现场生成查询向量并执行真实检索，发布版使用同样的查询向量对照。两套证据在已加载的本机 Qwen3.5 上用同样的提示回放，答案按网页清洗及必要事实判分。严格正确 **6/15 → 12/15**。原问 TCP 定义与 TCP/IP 比较均由误拒答转为正确。4 道比较题的检索平均约 46 毫秒。旧 32 题重放的前三段、顺序及得分一致。当前新题错在 UDP 和 IP 的答案遗漏主要职责，以及 RIP/OSPF 的附加说明包含错误。资料无法得知的 TCP 连接总数仍正确拒答。
+
+## 证据覆盖与回答完整度
+
+`structured-mixed` 下，已识别的缩写定义题同时对原问和补全称后的查询做检索，比较题先为两边各取一条直接证据。有上下文的缩写定义（例如 DNS 的 TTL）按上下文筛选。候选优先看是否解释术语的职责、类别或关键性质；必要时看同章邻段，跨一页时只接受直接解释该术语的段落。最多仍给模型三段，并保留原文和页码。规则匹配不到时沿用原检索，无需重建索引。
+
+Qwen3.5 本地 Vulkan 的输出预算为 144 token、上下文为 2048 token。新版显示端不按英文句点去重，也不二次截断模型已经生成的答案；因生成预算结束会标明未写完。纯浏览器 WASM 的生成与显示限制沿用原有口径。
+
+```powershell
+node --test reproduction_check/self_build/book-evidence.test.mjs
+node reproduction_check/verify.cjs --compare=candidate --native-gpu --monitor-resources --wasm-threads=4 --llm-first --test-book=reproduction_check/self_build/evidence_coverage_questions.json --book-mode=structured-mixed --result-tag=evidence-coverage --book-smoke
+```
+
+第二条使用无声 Edge 和本机模型，启动前需至少 8 GiB 可用内存、6 GiB 空闲显存。结果留在本机 `reproduction_check/private`，包括检索片段、原始输出、用户可见答案、首字/完整耗时、生成 token 数与结束原因。连续批次需要等系统内存回收，并保留原有资源保护。
+
+## 学习场景
+
+[学习场景基线](学习场景评测.md)、[学习题与必要得分点](learning_scenarios.json)、[额外六道题](study_learning_holdout.json)。新版只在本机 Vulkan 使用这些学习辅助：依题型补检直接教材原理，明显追问可借上一道独立问题识别主题，清空对话后不再带入旧主题；上一轮的生成答案不作为证据。对识别清楚且检到教材规则的 IPv4 子网、单链路时延和显式字节范围的 TCP 累计 ACK 题，本机按题给数值计算并附原理引用；含额外条件或无法核验的题由模型解释。复测使用上述浏览器评测入口替换题文件，分批执行；追问对要在同一批次按原顺序。
+
+```powershell
+node --test reproduction_check/self_build/study-answer.test.mjs reproduction_check/self_build/study-calc.test.mjs reproduction_check/self_build/book-evidence.test.mjs
+```

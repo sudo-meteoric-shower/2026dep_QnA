@@ -1,0 +1,11 @@
+[
+  {"id":"coverage-ip","question":"IP 是什么？","expected":"网际协议；网络层；寻址与分组转发。"},
+  {"id":"coverage-ttl","question":"DNS 的 TTL 是什么？","expected":"DNS 资源记录的生命期或可以缓存的时间，单位为秒。不能把它当作 IP 分组的跳数。"},
+  {"id":"coverage-rtcp","question":"实时传输控制协议是什么？","expected":"RTCP，用于报告/监测 RTP 媒体传输的质量或状态；不负责承载媒体数据。"},
+  {"id":"coverage-napt","question":"NAPT 是什么？","expected":"基于端口的网络地址转换，通过地址和端口的映射，使多台内部主机可共享公网 IP。"},
+  {"id":"coverage-bgp","question":"边界网关协议的主要功能是什么？","expected":"BGP 在自治系统之间交换可达性或路由信息。"},
+  {"id":"coverage-dns-dhcp","question":"域名服务和动态主机配置协议有什么区别？","expected":"DNS 解析域名，DHCP 自动提供 IP 地址等网络配置。"},
+  {"id":"coverage-title","question":"SNMP 的中文全称是什么？只说全称。","expected":"简单网络管理协议，不需要展开。"},
+  {"id":"coverage-condition","question":"HDLC 发送方在五个连续的 1 之后插入什么比特？接收方在相应情况下怎么处理？","expected":"发端在五个连续的 1 后插入 0；收端删除这一个填充的 0。"},
+  {"id":"coverage-unsupported","question":"这本教材能告诉我校今天的 DNS 服务器缓存了几条记录吗？","expected":"资料未给出，不能据教材报出具体数量。"}
+]

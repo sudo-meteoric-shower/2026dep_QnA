@@ -208,6 +208,9 @@
     import * as BookSearch from "./book-search.mjs";
     import * as BookQuery from "./book-query.mjs";
     import * as NativeChat from "./native-chat.mjs";
+    import * as Study from "./study-answer.mjs";
+    import {calculationFor} from "./study-calc.mjs";
+    let studyAnchor="";
     const emit = msg => window.dispatchEvent(new CustomEvent("engine-msg", {detail:msg}));
     let HF;
     const nativeMode = new URLSearchParams(location.search).get("backend") === "vulkan";
@@ -268,10 +271,13 @@
     function selectedFile(model) {
       return gpuModel(model) || (precision === "high" && model.hiFile) ? model.hiFile : model.file;
     }
-    function ragInstruction() {
-      return MODEL_FILES.llm.native || (gpuModel(MODEL_FILES.llm) && activeModel.llm === "qwen3_17b")
-        ? "第一句直接回答问题。照原文保留数值、单位、比较关系和全部必要条件。资料没有说明时答“资料中未提及”。"
-        : "请只给出有依据的答案。";
+    function ragInstruction(question) {
+      const faithful="第一句直接回答问题。照原文保留数值、单位、比较关系和全部必要条件。资料没有说明时答“资料中未提及”。";
+      if (MODEL_FILES.llm.native) {
+        const detail=BookQuery.answerGuidance(question);
+        return detail ? faithful+"可以综合多个片段，只写资料支持的内容。"+detail : faithful;
+      }
+      return gpuModel(MODEL_FILES.llm) && activeModel.llm === "qwen3_17b" ? faithful : "请只给出有依据的答案。";
     }
     let gpuInfo;
     async function loadLocal(task, model, dtype) {
@@ -399,7 +405,7 @@
                 const old = {asr, llm, emb:embed}[k];
                 if(old) await old.dispose();
                 if(k==="asr") asr=null;
-                else if(k==="llm") llm=null;
+                else if(k==="llm"){ llm=null; studyAnchor=""; }
                 else if(k==="emb"){ embed=null; KB=[]; }
                 emit({type:"note",message:"已切换 "+({asr:"识别",llm:"问答",emb:"向量"})[k]+"模型为 "+cat[key].label+"（"+cat[key].size+"）"});
               }
@@ -483,28 +489,47 @@
           emit({type:"transcript",text:cleanTranscript(out.text||"")}); return;
         }
 
+        if(type==="reset-context"){ studyAnchor=""; return; }
         if(type==="generate"){
           if(!llm) throw new Error("问答模型未加载");
           const q=String(m.question||"").trim();
-          let system=m.system, sources=[], evidence="";
+          const native=MODEL_FILES.llm.native;
+          const context=native ? Study.followUpContext(q,studyAnchor) : "";
+          const retrievalText=context ? q+"\n相关主题："+context : q;
+          const study=native && Study.studyPlan(q,context);
+          const calculation=native && m.useRag && calculationFor(q);
+          let system=m.system, sources=[], evidence="", calculationGrounded=false;
           const bookRetrievalStart=performance.now();
           if(m.useRag && (KB.length || combinedBook) && embed){
-            const out=await embed("为这个句子生成表示以用于检索相关文章："+q,{pooling:"mean",normalize:true});
+            const out=await embed("为这个句子生成表示以用于检索相关文章："+retrievalText,{pooling:"mean",normalize:true});
             const qv=Array.from(out.data);
-            const ranked=combinedBook
-              ? await BookQuery.retrieve(combinedBook,q,qv,async query=>Array.from((await embed(BookSearch.queryPrefix+query,BookSearch.embeddingOptions)).data))
+            const encode=async query=>Array.from((await embed(BookSearch.queryPrefix+query,BookSearch.embeddingOptions)).data);
+            let ranked=combinedBook
+              ? await BookQuery.retrieve(combinedBook,retrievalText,qv,encode)
               : KB.map(k=>({k,score:cosine(qv,k.embedding)})).sort((a,b)=>b.score-a.score).slice(0,3);
+            if(native && combinedBook?.mode==="structured-mixed"){
+              const methods=calculation ? calculation.queries.map(query=>({query,match:calculation.grounded})) : [];
+              const lookups=calculation?.answer ? [...methods,...study.lookups] : [...study.lookups,...methods.slice(0,1)];
+              ranked=await Study.supplementEvidence(ranked,lookups,async query=>
+                BookSearch.selectEvidence(combinedBook.chunks,combinedBook.index,query,await encode(query),true,20));
+            }
+            calculationGrounded=Boolean(calculation && calculation.grounded(ranked.map(({k})=>k.text).join("\n")));
             sources=ranked.map(r=>({source:r.k.source,score:r.score,text:r.k.text}));
             evidence=ranked.map((r,i)=>"资料"+(i+1)+"（"+r.k.source+"）："+r.k.text).join("\n");
-            system="你负责阅读理解。只回答所问，保留原文的数值、单位和条件。用简体中文简答；没有依据就答“资料中未提及”。";
+            system=native && (study.guide || calculationGrounded || context)
+              ? "用简体中文回答。教材给原理，题目给条件，允许据此推导；只有某个子问缺依据时才说明该项不足。先答所问，不复述资料。"
+              : "你负责阅读理解。只回答所问，保留原文的数值、单位和条件。用简体中文简答；没有依据就答“资料中未提及”。";
           }
           emit({type:"retrieval-done",ms:performance.now()-bookRetrievalStart});
           // Qwen3 系列需关闭思考（/no_think）；Qwen2.5 非思考模型显式追加中文指令
-          const isThink=String(activeModel.llm).indexOf("qwen3")>=0 && !MODEL_FILES.llm.native;
-          const task=evidence ? evidence+"\n\n问题："+q+"\n"+ragInstruction() : q+"\n请用简体中文简明回答。";
-          const userContent=isThink ? task+"\n/no_think" : task;
+          const isThink=String(activeModel.llm).indexOf("qwen3")>=0 && !native;
+          const checked=calculationGrounded && calculation.hint ? "\n按本题输入核验出的值："+calculation.hint : "";
+          const task=evidence ? evidence+"\n\n问题："+q+"\n"+ragInstruction(q)+checked : q+"\n请用简体中文简明回答。";
+          const guide=evidence && study?.guide ? "\n"+study.guide : "";
+          const anchor=context ? "上一问（仅用于识别指代；条件和数字以当前问题为准）："+context+"\n" : "";
+          const userContent=anchor+task+guide+(isThink ? "\n/no_think" : "");
           const messages=[{role:"system",content:system},{role:"user",content:userContent}];
-          let answer="", visible="";
+          let answer="", visible="", generation;
           function onDelta(chunk){
             answer+=chunk;
             const clean=answer.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi,"")
@@ -514,17 +539,21 @@
               visible=clean;
             }
           }
-          if(MODEL_FILES.llm.native){
-            await NativeChat.chat(messages,onDelta);
+          if(native && calculationGrounded && calculation.answer){
+            onDelta(calculation.answer);
+            generation={finishReason:"calculated",usage:null};
+          }else if(native){
+            generation=await NativeChat.chat(messages,onDelta);
           }else{
             const tok=llm.tokenizer;
             const prompt=tok.apply_chat_template(messages,{tokenize:false,add_generation_prompt:true,enable_thinking:false});
             const streamer=new HF.TextStreamer(tok,{skip_prompt:true,skip_special_tokens:true,callback_function:onDelta});
             await llm(prompt,{max_new_tokens:80,do_sample:false,repetition_penalty:1.15,streamer,return_full_text:false});
           }
-          answer=cleanAnswer(answer);
+          answer=cleanAnswer(answer,generation?.finishReason);
+          if(native && !context) studyAnchor=q.length<=260 ? q : "";
           if(!answer) answer="（模型未返回有效内容，请换个说法重试）";
-          emit({type:"answer",text:answer,sources,usedRag:!!evidence}); return;
+          emit({type:"answer",text:answer,sources,usedRag:!!evidence,generation}); return;
         }
 
       }catch(err){
@@ -550,7 +579,8 @@
       return s.replace(/\s+/g," ").trim();
     }
     // 统一清洗模型输出：剥离思考段、控制 token、Markdown 残留，规范空白
-    function cleanAnswer(t){
+    function cleanAnswer(t,finishReason){
+      if(MODEL_FILES.llm.native) return Study.cleanStudyAnswer(t,finishReason);
       let s=String(t||"");
       s=s.replace(/<think>[\s\S]*?<\/think>/g,"").replace(/<think>[\s\S]*$/g,"").replace(/<\/?think>/g,"");
       s=s.replace(/\/no_think|\/think/g,"");
@@ -604,7 +634,7 @@
         // 若截断后停在冒号/引导语，回退到上一个完整句号
         if(/[：:]$/.test(s)){ const p=s.lastIndexOf("。"); if(p>10) s=s.slice(0,p+1).trim(); else s=s.replace(/[：:]$/,"。"); }
       }
-      // 限长：最多 3 句且 160 字，保证简明
+      // 课程 WASM 沿用原有简答上限。
       const sent=s.match(/[^。！？!?]+[。！？!?]?/g)||[];
       if(sent.length>3) s=sent.slice(0,3).join("");
       if(s.length>160) s=s.slice(0,160).replace(/[，,、；;]+$/,"")+"。";
@@ -1012,7 +1042,7 @@
         $('emptyHint')&&$('emptyHint').remove();
         const wrap=document.createElement('div');wrap.className='flex justify-start';wrap.id='streamWrap';
         wrap.innerHTML='<div class="bg-gray-100 text-gray-800 text-[13px] leading-relaxed rounded-lg rounded-bl-sm px-3 py-2.5 max-w-[88%]">'+
-          '<span class="text-[9px] text-[#165DFF] mr-1"><i class="fas fa-spinner spin"></i></span><span id="streamBubble"></span><span class="typing-cursor">▍</span></div>';
+          '<span class="text-[9px] text-[#165DFF] mr-1"><i class="fas fa-spinner spin"></i></span><span class="whitespace-pre-line" id="streamBubble"></span><span class="typing-cursor">▍</span></div>';
         chatBox.appendChild(wrap);
         b=$('streamBubble');
       }
@@ -1035,10 +1065,10 @@
       let srcHtml='';
       if(sources&&sources.length&&usedRag){
         srcHtml='<details class="mt-1.5 pt-1.5 border-t border-gray-200"><summary class="text-[9px] text-[#165DFF] cursor-pointer"><i class="fas fa-quote-left mr-1"></i>RAG 引用来源（'+sources.length+' 条）</summary>'+
-          sources.map(s=>'<div class="mt-1 text-[9px] text-gray-500 bg-white rounded px-1.5 py-1"><span class="text-green-600">'+escHtml(s.source)+'</span> · 相似度 '+(s.score||0).toFixed(2)+'<div class="text-gray-400 mt-0.5 line-clamp-2">'+escHtml(s.text.slice(0,100))+'…</div></div>').join('')+'</details>';
+          sources.map(s=>'<div class="mt-1 text-[9px] text-gray-500 bg-white rounded px-1.5 py-1"><span class="text-green-600">'+escHtml(s.source)+'</span> · '+(s.score==null?'邻段补充证据':'相似度 '+s.score.toFixed(2))+'<div class="text-gray-400 mt-0.5 line-clamp-2">'+escHtml(s.text.slice(0,100))+'…</div></div>').join('')+'</details>';
       }
       d.innerHTML='<div class="bg-gray-100 text-gray-800 text-[13px] leading-relaxed rounded-lg rounded-bl-sm px-3 py-2.5 max-w-[88%]">'+
-        (usedRag?'<span class="text-[9px] px-1 py-0.5 rounded bg-green-50 text-green-600 mr-1">RAG</span>':'')+escHtml(t)+
+        (usedRag?'<span class="text-[9px] px-1 py-0.5 rounded bg-green-50 text-green-600 mr-1">RAG</span>':'')+'<span class="whitespace-pre-line">'+escHtml(t)+'</span>'+
         srcHtml+'<div class="mt-1.5 pt-1.5 border-t border-gray-200"><button onclick="speakAnswer(this)" data-answer="'+escAttr(t)+'" class="text-[#165DFF] text-[9px]"><i class="fas fa-volume-up mr-1"></i>播报</button></div></div>';
       chatBox.appendChild(d);chatBox.scrollTop=chatBox.scrollHeight;
     }
@@ -1058,6 +1088,7 @@
     function pipe(n,s){const el=$('pipe'+n);el.classList.remove('active','done');if(s)el.classList.add(s);}
     function resetPipe(){for(let i=1;i<=5;i++){const el=$('pipe'+i);if(el){el.classList.remove('active','done');}}}
     function resetAll(){
+      worker.postMessage({type:'reset-context'});
       recording=false;clearTimeout(recTimer);cleanupAudio();
       $('micBtn').classList.remove('recording');$('micIcon').className='fas fa-microphone text-lg';setWave(false);
       chatBox.innerHTML='<div class="text-center text-gray-300 text-xs py-10" id="emptyHint"><i class="fas fa-comment-dots text-2xl block mb-1"></i>加载模型并上传知识库后，说话或输入专业问题</div>';

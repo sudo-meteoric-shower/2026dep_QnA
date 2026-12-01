@@ -214,7 +214,7 @@ async function collectAnswer(label) {
       sourceShown:[...document.querySelectorAll('details > summary')].some(el => el.textContent.includes('RAG 引用来源'))};
   }));
   if(webgpu && !bookRetrieveOnly) assert(metrics.gpuSubmissions>0,label+' 生成期间未记录 GPU 命令提交');
-  log(label, {...metrics, text:result.text, usedRag:result.usedRag, sources:result.sources});
+  log(label, {...metrics, text:result.text, usedRag:result.usedRag, sources:result.sources, generation:result.generation});
   if(!comparison) assert(result.text && !result.text.includes('模型未返回有效内容'), label + ' returned no usable answer');
   return result;
 }
@@ -315,9 +315,9 @@ async function run() {
             {cwd:path.dirname(app),encoding:'utf8',windowsHide:true});
     if(qwenFourTrial) html=require('./verify_qwen_4b.cjs').instrument(html);
     if(!diagnostic){
-      const cleanup = 'answer=cleanAnswer(answer);';
-      assert(html.includes(cleanup),'找不到答案清洗入口');
-      html=html.replace(cleanup,'emit({type:"raw-answer",text:answer});'+cleanup);
+      const cleanup = /answer=cleanAnswer\(answer(?:,generation\?\.finishReason)?\);/;
+      assert(cleanup.test(html),'找不到答案清洗入口');
+      html=html.replace(cleanup,call=>'emit({type:"raw-answer",text:answer});'+call);
     }
     if(bookVectorPath){
       const vectors=JSON.parse(fs.readFileSync(bookVectorPath,'utf8'));
@@ -329,7 +329,8 @@ async function run() {
       const init='let book=null;';
       const condition='if(m.useRag && (KB.length || combinedBook) && embed){';
       const encode='const qv=Array.from(out.data);';
-      const embedLine='const out=await embed("为这个句子生成表示以用于检索相关文章："+q,{pooling:"mean",normalize:true});';
+      const embeddingInput=html.includes('"+retrievalText,{pooling:')?'retrievalText':'q';
+      const embedLine='const out=await embed("为这个句子生成表示以用于检索相关文章："+'+embeddingInput+',{pooling:"mean",normalize:true});';
       assert([init,condition,embedLine,encode].every(marker=>html.includes(marker)),'找不到预编码的检索对照入口');
       html=html.replace(init,init+'const testVectors=new Map('+JSON.stringify(Object.entries(vectors))+');')
         .replace(condition,condition.replace('&& embed','&& combinedBook'))
@@ -341,17 +342,17 @@ async function run() {
       assert(html.includes(anchor),'找不到查询向量');
       html=html.replace(anchor,anchor+'if(combinedBook) emit({type:"book-trace",value:{vector:qv}});');
     }
+    const instructionPattern=/q\+"\\n"\+ragInstruction\(q?\)/;
     if(bookInstruction){
-      const instruction='q+"\\n"+ragInstruction()';
-      assert(html.includes(instruction),'找不到教材生成指令');
-      html=html.replace(instruction,'q+"\\n"+(combinedBook ? '+JSON.stringify(bookInstruction)+' : ragInstruction())');
+      assert(instructionPattern.test(html),'找不到教材生成指令');
+      html=html.replace(instructionPattern,call=>'q+"\\n"+(combinedBook ? '+JSON.stringify(bookInstruction)+' : '+call.slice('q+"\\n"+'.length)+')');
     }
     if(bookEvidence){
       const supplied=JSON.parse(fs.readFileSync(bookEvidence,'utf8'));
       const anchor='// Qwen3 系列需关闭思考';
       assert(html.includes(anchor),'找不到生成入口');
       html=html.replace(anchor,'const supplied=new Map('+JSON.stringify(Object.entries(supplied))+').get(q);'+
-        'if(supplied) {sources=[supplied]; evidence="资料1（"+supplied.source+"）："+supplied.text;}'+anchor);
+        'if(supplied) {sources=[supplied]; evidence="资料1（"+supplied.source+"）："+supplied.text; if(typeof calculationGrounded!=="undefined") calculationGrounded=false;}'+anchor);
     }
     if(bookRetrieveOnly){
       const edge='emit({type:"retrieval-done",ms:performance.now()-bookRetrievalStart});';
@@ -365,7 +366,7 @@ async function run() {
     }
     // 对照试验固定原指令，再由对应试验选择变量；默认测评直接运行页面的正式指令。
     if (promptProbe || studySet) {
-      html=html.replace('q+"\\n"+ragInstruction()', 'q+"\\n请只给出有依据的答案。"');
+      html=html.replace(instructionPattern, 'q+"\\n请只给出有依据的答案。"');
     }
     if(contextTrial || promptProbe || requestedThreads){
       html=require('./verify_context_trial.cjs').instrument(html,promptProbe);

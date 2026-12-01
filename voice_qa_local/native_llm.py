@@ -111,7 +111,8 @@ class NativeLLM:
         if not self.status()["ready"]:
             raise RuntimeError("请先加载 Qwen3.5-4B。")
         return self._request("/v1/chat/completions", {
-            "model": MODEL_LABEL, "messages": messages, "stream": True, "max_tokens": 80,
+            "model": MODEL_LABEL, "messages": messages, "stream": True, "max_tokens": 144,
+            "stream_options": {"include_usage": True},
             "temperature": 0, "top_p": 1, "seed": 42, "cache_prompt": False,
             "chat_template_kwargs": {"enable_thinking": False},
         })
