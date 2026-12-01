@@ -22,6 +22,29 @@ test('只有省略或显式关联的追问带上上一题，独立提问不串�
   assert.ok(plan.lookups[0].match('DNS 缓存在生命期过后将该缓存记录删除。'));
 });
 
+test('续问接受口语省略与同主题阶段，拒绝不同主题的新问题',()=>{
+  const previous='子网掩码作用时怎么计算？';
+  assert.equal(followUpContext('获取子网地址之后呢？',previous),previous);
+  assert.equal(followUpContext('那下一步是什么？',previous),previous);
+  assert.equal(followUpContext('然后呢？',previous),previous);
+  assert.equal(followUpContext('收到发票之后怎么办？',previous),'');
+  assert.equal(followUpContext('获取子网地址之后呢？',''), '');
+  const plan=studyPlan('获取子网地址之后呢？',previous);
+  assert.match(plan.guide,/不重算/);
+  assert.match(plan.guide,/比较网络号/);
+  assert.ok(plan.lookups[0].match('子网广播地址用于表示因主机部分全 1 。可供主机使用的地址为其余地址。'));
+});
+
+test('条件推导要求应用教材规则，而不是要求模型扩写答案',()=>{
+  const general=studyPlan('给定这个条件，为什么结论不成立？');
+  assert.match(general.guide,/题设.*教材规则/);
+  assert.match(general.guide,/缺哪个前提/);
+  const collisions=studyPlan('假设靠 CSMA/CD 监听到空闲就发送，为什么还会碰撞？检测到碰撞后怎么办？');
+  assert.equal(collisions.lookups.length,2);
+  assert.ok(collisions.lookups[0].match('传播延迟时间内多个节点同时开始传输才会发生冲突。'));
+  assert.ok(collisions.lookups[1].match('若检测到冲突则停止传输，按指数后退后再次发送。'));
+});
+
 test('校验直接机制证据而非相似习题，并限制最后最多三条',async()=>{
   const plan=studyPlan('TCP 乱序先收到后续字节，在累计确认下 ACK 是多少？');
   assert.equal(plan.lookups.length,1);

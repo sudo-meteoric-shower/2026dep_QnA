@@ -15,12 +15,31 @@ export function cleanStudyAnswer(raw, finishReason) {
   return text;
 }
 
+const nextStepPattern=/^(?<stage>.{0,28}?)(?:接下来|下一步|然后|之后|以后|后面)(?:呢|是什么|怎么办|该?(?:怎么|如何)做|应该做什么|做什么|干什么|怎么用|有什么用|该怎么办)?$/u;
+const nextStepParts=q=>q.normalize("NFKC").replace(/\s+/g,"").replace(/[?？。！!]+$/u,"")
+  .replace(/^(?:请问|那(?:么)?)/u,"").match(nextStepPattern)?.groups;
+
+function sharesTopic(stage, previous) {
+  const normalized=previous.normalize("NFKC").replace(/\s+/g,"").toLowerCase();
+  if (!stage || /^(?:这|那|这一步|到这里)$/u.test(stage)) return true;
+  const topic=stage.replace(/^(?:已(?:经)?|如果|先|在)?(?:获取|获得|得到|拿到|求出|算出|确认|完成|做完|读完|知道|发现)/u,"");
+  if (topic.length<2) return false;
+  const terms=topic.toLowerCase().match(/\p{Script=Han}{2,}|[a-z][a-z0-9]+/gu)||[];
+  const priorCodes=new Set(normalized.match(/[a-z][a-z0-9]+/gu)||[]);
+  return terms.some(term=>{
+    if (/^[a-z]/u.test(term)) return priorCodes.has(term);
+    const chars=Array.from(term);
+    return chars.slice(0,-1).some((c,i)=>normalized.includes(c+chars[i+1]));
+  });
+}
+
 export function followUpContext(question, previous) {
   const q=String(question).trim();
   if (!previous || previous.length>260 || q.length>170) return "";
   const reference=/上一(?:题|问|轮)|刚才(?:的|那个|说的)|前面(?:的|那个|说的)|上面那个/u;
   const elliptical=/^(?:那(?:么|如果|要是|换成|改成)?|如果|要是|所以).{0,16}(?:它|这个|那个|这种|还剩|同样|换成|改成)/u;
-  return reference.test(q) || elliptical.test(q) ? previous : "";
+  const next=nextStepParts(q);
+  return reference.test(q) || elliptical.test(q) || (next && sharesTopic(next.stage,previous)) ? previous : "";
 }
 
 const scopeDns=/(?:DNS|域名解析)/i;
@@ -30,6 +49,12 @@ export function studyPlan(question, context="") {
   const lookup=(query,...checks)=>({query,match:text=>checks.every(pattern=>pattern.test(text))});
   const q=question.normalize("NFKC");
   const topic=context ? `${context}\n${q}` : q;
+  const next=nextStepParts(q);
+  if (next && /子网(?:地址|掩码)|网络(?:地址|号)|网段/u.test(topic)) {
+    return {guide:"从已经得到网络地址这一步继续，不重算、不抄样例。若用途未确定，用两句话分开：判断目的地址是否本网时把本接口的掩码分别和本机、目的 IP 按位与，再比较网络号；地址规划时从主机位求广播地址和可用范围。只讲证据支持的用途。",
+      lookups:[lookup("IP 子网广播地址 主机部分全 1 可供主机使用的地址 网络地址 按位与",/广播地址/,/主机.{0,9}全\s*1/,/可供主机使用|可用主机/),
+        lookup("IP 子网 网络号 直接连接 链路 缺省路由器 转发",/直接连接|直接相连/,/路由器|转发/)]};
+  }
   if (scopeDns.test(topic) && cacheDns.test(topic) && (/\d+\s*秒|刚改|保证|还剩|旧\s*(?:IP|记录|地址)|当前.*多少/i.test(q) || context)) {
     const partial=/当前.*多少|当前.*几条|没有给/u.test(q);
     return {guide:partial ? "分开说明缓存原理和无法从教材得知的实时值；不猜具体数量。" :
@@ -50,6 +75,11 @@ export function studyPlan(question, context="") {
     return {guide:"一段两三句：先给各自选择和依据，再写 UDP 不保证送达或有序。区别可靠交付和底层丢包，不能说 TCP 从不重传或 UDP 一定低延迟。不抄引文。",
       lookups:[lookup("UDP 无连接 不可靠的运输协议 丢失 失序 端到端 数据报",/\bUDP\b/i,/无连接/,/丢失|失序|不可靠/)]};
   }
+  if (/\bCSMA\s*[/-]\s*CD\b/i.test(q) && /空闲|监听|侦听|碰撞|冲突/u.test(q) && /为什么|为何|哪里错|不可能|检测到|怎么办|之后/u.test(q)) {
+    return {guide:"用两句：先根据题目里两端都听到空闲的条件，说明信号尚未传播到另一端为何仍可碰撞；再说明检测后做什么。只说规则与原因，不加无关参数。",
+      lookups:[lookup("CSMA 信号 传播时间 多个节点 同时开始传输 冲突危险区",/传播(?:延迟|时延|时间)/,/冲突危险区|同时开始传输/),
+        lookup("CSMA CD 监听到冲突 停止传输 指数后退 再次传输",/停止传输/,/退避|后退/,/冲突/)]};
+  }
   if (/CRC/i.test(q) && /余数|漏检/u.test(q) && /绝对|证明|一定|非零/u.test(q)) {
     return {guide:"直接回答能否证明，分别用一句说明零和非零的含义，加一句说明例外。不抄公式或引文。",lookups:[]};
   }
@@ -58,6 +88,12 @@ export function studyPlan(question, context="") {
   }
   if (/子网/u.test(q) && /(?:ARP|MAC|网关)/i.test(q)) {
     return {guide:"先给两端的子网和一个判断步骤，再分别写下一跳MAC对应谁、IP目的地址是谁。简短，不抄题。",lookups:[]};
+  }
+  if (context && next) {
+    return {guide:"从已完成的步骤往下答，不重新解释该步骤。如果下一步取决于用途或条件，简短说明相应分支，只用教材可以支持的内容。",lookups:[]};
+  }
+  if (/如果|假设|已知|给定|只要|即使|若|前提|条件下/u.test(q) && /是否|能否|能不能|还能|为什么|为何|判断|哪里(?:错|不对)|多少|会怎样|会发生|怎么(?:算|做)|应(?:该)?(?:选|回|用)|下一步/u.test(q)) {
+    return {guide:"两三句先答结论，再说明关键题设如何套用有关教材规则。列关键的一步或一个算式，不抄例题数据；缺哪个前提就指出，不猜。",lookups:[]};
   }
   return {guide:"",lookups:[]};
 }

@@ -5,6 +5,8 @@ const runDir = path.resolve(__dirname);
 const app = path.join(runDir, '..', 'voice_qa_local');
 const webgpu = process.argv.includes('--webgpu');
 const nativeGpu = process.argv.includes('--native-gpu');
+const reuseLoadedNative = process.argv.includes('--reuse-loaded-native');
+if(reuseLoadedNative && !nativeGpu) throw new Error('只能复用已加载的本机 Vulkan 服务');
 const high=process.argv.includes('--high');
 const matrix=process.argv.includes('--matrix');
 const comparison = process.argv.find(arg => arg.startsWith('--compare='))?.split('=')[1];
@@ -72,7 +74,10 @@ if(bookTest && ((!(webgpu || nativeGpu) && !bookRetrieveOnly) || comparison!=='c
 const privateDir=path.join(runDir,'private');
 const freeRam=require('node:os').freemem();
 console.log('启动前可用资源',gpuMemory+' MiB 显存',Math.round(freeRam/2**20)+' MiB 内存');
-if(Number(gpuMemory)<((webgpu || nativeGpu)?6144:512) || freeRam<(monitorResources?8:7)*2**30) throw new Error('可用资源不足，本轮未启动模型');
+// 复用路径只增加静音浏览器，不另加载 GPU 模型；仍保留测试中的 4 GiB RAM/1 GiB 显存保护。
+const startVram=reuseLoadedNative?1024:(webgpu || nativeGpu)?6144:512;
+const startRam=reuseLoadedNative?5:monitorResources?8:7;
+if(Number(gpuMemory)<startVram || freeRam<startRam*2**30) throw new Error('可用资源不足，本轮未启动测试');
 const profile = fs.mkdtempSync(path.join(runDir, 'edge-profile-'));
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const shortVoiceRun = process.argv.includes('--short-voice');
@@ -100,18 +105,19 @@ const edgeArgs = [
   '--use-file-for-fake-audio-capture=' + path.join(runDir, fixture) + '%noloop',
   'about:blank'
 ];
-const server = spawn('python', ['-u','serve.py',...(nativeGpu ? ['--native-gpu'] : [])],
+const server = reuseLoadedNative ? null : spawn('python', ['-u','serve.py',...(nativeGpu ? ['--native-gpu'] : [])],
   {cwd:app, windowsHide:true, stdio:['ignore','ignore','pipe']});
 function stopServer() {
+  if(!server) return;
   if(nativeGpu && server.pid && server.exitCode===null){
     try {execFileSync('taskkill.exe',['/PID',String(server.pid),'/T','/F'],{windowsHide:true,stdio:'ignore',timeout:10000});}
     catch {server.kill();}
   }else server.kill();
 }
-server.stderr.pipe(fs.createWriteStream(path.join(runDir,'http.log')));
+if(server) server.stderr.pipe(fs.createWriteStream(path.join(runDir,'http.log')));
 const edge = spawn('C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', edgeArgs, {windowsHide:true, stdio:['ignore','ignore','pipe']});
 edge.stderr.pipe(fs.createWriteStream(path.join(runDir,'browser.log')));
-for (const child of [server,edge]) child.on('error', e => summary.errors.push(e.message));
+for (const child of [server,edge]) child?.on('error', e => summary.errors.push(e.message));
 function stopBrowser() {
   if (!edge.pid || edge.exitCode !== null) return;
   try {
@@ -229,7 +235,15 @@ function getLocal(url){
   });
 }
 async function run() {
-  await poll(async () => {try{return (await getLocal(url)).ok;} catch {return false;}},15000,'HTTP');
+  if(reuseLoadedNative){
+    const [page,status]=await Promise.all([getLocal(url),getLocal(origin+'/api/llm/status')]);
+    const expected=fs.readFileSync(path.join(app,'voice_qa_assistant_local.html'),'utf8');
+    assert(page.ok && page.body===expected,'8001 未提供本工作树的问答页面');
+    assert(status.ok && JSON.parse(status.body).ready===true,'本机 Vulkan 尚未就绪；不会代为加载或重启');
+    summary.reusedNative=true;
+  }else{
+    await poll(async () => {try{return (await getLocal(url)).ok;} catch {return false;}},15000,'HTTP');
+  }
   const debugFile = path.join(profile,'DevToolsActivePort');
   const port = await poll(() => {
     try {return fs.readFileSync(debugFile,'utf8').split(/\s/)[0];} catch {return null;}
@@ -313,6 +327,11 @@ async function run() {
         ? fs.readFileSync(path.join(app,'voice_qa_assistant_local.html'),'utf8')
         : execFileSync('git',['show','76367a2:voice_qa_local/voice_qa_assistant_local.html'],
             {cwd:path.dirname(app),encoding:'utf8',windowsHide:true});
+    if(reuseLoadedNative){
+      const load='const info=await NativeChat.load();';
+      assert(html.includes(load),'找不到 Vulkan 加载入口');
+      html=html.replace(load,'const info=await NativeChat.status(); if(!info.ready) throw new Error("已加载的 Vulkan 服务不再就绪");');
+    }
     if(qwenFourTrial) html=require('./verify_qwen_4b.cjs').instrument(html);
     if(!diagnostic){
       const cleanup = /answer=cleanAnswer\(answer(?:,generation\?\.finishReason)?\);/;

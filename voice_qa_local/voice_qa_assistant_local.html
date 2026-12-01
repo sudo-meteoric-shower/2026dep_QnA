@@ -274,7 +274,7 @@
     function ragInstruction(question) {
       const faithful="第一句直接回答问题。照原文保留数值、单位、比较关系和全部必要条件。资料没有说明时答“资料中未提及”。";
       if (MODEL_FILES.llm.native) {
-        const detail=BookQuery.answerGuidance(question);
+        const detail=BookQuery.answerGuidance(question,{relationships:combinedBook?.mode==="structured-mixed"});
         return detail ? faithful+"可以综合多个片段，只写资料支持的内容。"+detail : faithful;
       }
       return gpuModel(MODEL_FILES.llm) && activeModel.llm === "qwen3_17b" ? faithful : "请只给出有依据的答案。";
@@ -505,7 +505,7 @@
             const qv=Array.from(out.data);
             const encode=async query=>Array.from((await embed(BookSearch.queryPrefix+query,BookSearch.embeddingOptions)).data);
             let ranked=combinedBook
-              ? await BookQuery.retrieve(combinedBook,retrievalText,qv,encode)
+              ? await BookQuery.retrieve(combinedBook,retrievalText,qv,encode,{relationships:!!native && combinedBook.mode==="structured-mixed",relationshipQuestion:q})
               : KB.map(k=>({k,score:cosine(qv,k.embedding)})).sort((a,b)=>b.score-a.score).slice(0,3);
             if(native && combinedBook?.mode==="structured-mixed"){
               const methods=calculation ? calculation.queries.map(query=>({query,match:calculation.grounded})) : [];
@@ -1065,7 +1065,7 @@
       let srcHtml='';
       if(sources&&sources.length&&usedRag){
         srcHtml='<details class="mt-1.5 pt-1.5 border-t border-gray-200"><summary class="text-[9px] text-[#165DFF] cursor-pointer"><i class="fas fa-quote-left mr-1"></i>RAG 引用来源（'+sources.length+' 条）</summary>'+
-          sources.map(s=>'<div class="mt-1 text-[9px] text-gray-500 bg-white rounded px-1.5 py-1"><span class="text-green-600">'+escHtml(s.source)+'</span> · '+(s.score==null?'邻段补充证据':'相似度 '+s.score.toFixed(2))+'<div class="text-gray-400 mt-0.5 line-clamp-2">'+escHtml(s.text.slice(0,100))+'…</div></div>').join('')+'</details>';
+          sources.map(s=>'<div class="mt-1 text-[9px] text-gray-500 bg-white rounded px-1.5 py-1"><span class="text-green-600">'+escHtml(s.source)+'</span> · '+(s.score==null?'补充证据':'相似度 '+s.score.toFixed(2))+'<div class="text-gray-400 mt-0.5 line-clamp-2">'+escHtml(s.text.slice(0,100))+'…</div></div>').join('')+'</details>';
       }
       d.innerHTML='<div class="bg-gray-100 text-gray-800 text-[13px] leading-relaxed rounded-lg rounded-bl-sm px-3 py-2.5 max-w-[88%]">'+
         (usedRag?'<span class="text-[9px] px-1 py-0.5 rounded bg-green-50 text-green-600 mr-1">RAG</span>':'')+'<span class="whitespace-pre-line">'+escHtml(t)+'</span>'+

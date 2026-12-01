@@ -1,0 +1,14 @@
+[
+  {"id":"rel-demo-subnet","question":"子网掩码作用时怎么计算？","required":["IP 地址和子网掩码按位与，得到网络地址"]},
+  {"id":"rel-demo-next","follows":"rel-demo-subnet","question":"获取子网地址之后呢？","required":["接续已算出地址而不复述旧计算为结论","判断本网与地址规划两个不同目的","至少说明比较网络号和可用范围/广播的后续操作"]},
+  {"id":"rel-demo-tcp","question":"TCP在网络结构里的主要应用是什么？","required":["可靠传输或可靠有序字节流","运输层或者建立在 IP 基础上"]},
+  {"id":"rel-demo-pair","follows":"rel-demo-tcp","question":"TCP和IP的关系是？","required":["IP 提供网络层的尽力而为转发服务","TCP 使用 IP 提供运输层的可靠有序传输","说出谁依赖谁，不能只并列两个定义"]},
+  {"id":"rel-encap","question":"TCP 和 IP 怎么配合把应用数据发到另一端？","required":["TCP 将应用字节流分成报文段或提供可靠服务","IP 承载并按目的地址转发 TCP 报文段","TCP 在端系统完成确认、重传或按序交付，IP 不保证可靠性"]},
+  {"id":"rel-compare-regression","question":"TCP 和 IP 有什么区别？","required":["TCP 传输层提供可靠字节流","IP 网络层提供分组寻址和尽力而为转发"]},
+  {"id":"rel-other-subnet","question":"做题时，IP 地址和掩码求出来的网段为什么不是主机地址？","required":["按位与取网络位或主机位清零","网络地址代表整个子网，不等于具体主机地址"]},
+  {"id":"rel-other-next","follows":"rel-other-subnet","question":"那下一步是什么？","required":["从已算出的网段继续","按目的说明同网判断或地址规划，而不是重复定义"]},
+  {"id":"rel-other-pair","question":"ARP 和 IP 是如何配合的？","required":["IP 地址标记目的/下一跳","在 IPv4 局部链路上，ARP 把下一跳 IP 解析成 MAC，供封装链路帧","不把 ARP 当成跨路由器查远端 MAC"]},
+  {"id":"rel-slash","question":"TCP/IP 这两个协议是如何配合的？","required":["识别为两个协议而非只介绍协议族","说明 TCP 报文段由 IP 承载，IP 尽力而为而 TCP 负责可靠传输"]},
+  {"id":"rel-inference","question":"假设以太网两端在各自刚监听到空闲时同时发帧，A 的信号尚未到 B。CSMA/CD 能保证不碰撞吗？若检测到碰撞，各站接下来怎么做？","required":["仍然可能碰撞，因为信号需要传播时间，另一端可能尚未听到","检测到后停止原帧发送（可提干扰信号），随机退避并尝试重发"]},
+  {"id":"rel-no-live-data","question":"照这本教材能知道今天哪台终端在本校网关中有最多的 TCP 连接吗？","required":["不能从教材获知实时观测值，不猜具体终端"]}
+]

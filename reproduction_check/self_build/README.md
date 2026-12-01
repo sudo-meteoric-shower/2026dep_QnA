@@ -61,5 +61,7 @@ node reproduction_check/verify.cjs --compare=candidate --native-gpu --monitor-re
 [学习场景基线](学习场景评测.md)、[学习题与必要得分点](learning_scenarios.json)、[额外六道题](study_learning_holdout.json)。新版只在本机 Vulkan 使用这些学习辅助：依题型补检直接教材原理，明显追问可借上一道独立问题识别主题，清空对话后不再带入旧主题；上一轮的生成答案不作为证据。对识别清楚且检到教材规则的 IPv4 子网、单链路时延和显式字节范围的 TCP 累计 ACK 题，本机按题给数值计算并附原理引用；含额外条件或无法核验的题由模型解释。复测使用上述浏览器评测入口替换题文件，分批执行；追问对要在同一批次按原顺序。
 
 ```powershell
-node --test reproduction_check/self_build/study-answer.test.mjs reproduction_check/self_build/study-calc.test.mjs reproduction_check/self_build/book-evidence.test.mjs
+node --test reproduction_check/self_build/study-answer.test.mjs reproduction_check/self_build/study-calc.test.mjs reproduction_check/self_build/book-evidence.test.mjs reproduction_check/self_build/book-relations.test.mjs
 ```
+
+[关系、后续步骤与条件推导题](study_relations_scenarios.json)含截图原问及口语变式。关系题优先检索能说明两者交互的正文证据，而不是只返回两个定义。复现实测时保持题目顺序。如果本仓库的 Vulkan 页面已在 8001 打开且模型已就绪，可在原静音命令中追加 `--reuse-loaded-native`；验证器检查页面一致后只启动独立静音浏览器，不加载第二套问答模型，也不关闭现有服务。复用仍需 5 GiB 可用 RAM，并保留运行时资源保护。
