@@ -35,7 +35,7 @@ const relationshipPattern = /关系|联系(?!人|方式|地址)|关联|配合|�
 // A slash is normally part of the architecture name; split it only with an explicit pair marker.
 const explicitSlashPair = /([a-z][a-z0-9]*)\s*\/\s*([a-z][a-z0-9]*)(?=\s*[,:(]?\s*(?:(?:这|那)?[两二2俩](?:个|种|项)?(?:协议|术语|概念|技术|者)|之间))/giu;
 
-const scopePattern = /^\{(\d)\}(?:中的?|里的?|内的?|的|[\p{Script=Han}]{1,8}的)\{(\d)\}(?:字段)?(?:是什么|是啥|什么意思|是什么意思|表示什么|指什么|有什么用)(?:[,，]?(?:使用|用|以)?什么单位)?$/u;
+const scopePattern = /^\{(\d)\}(?:中的?|里的?|内的?|的|[\p{Script=Han}]{1,8}的)\{(\d)\}(?:字段)?(?<intent>[^,，]+?)(?:[,，]?(?:使用|用|以)?什么单位)?$/u;
 const nameOnlyPattern = /(?:^[^?？!！。；;]*?全称(?:是什么|是啥)?[?？!！。]*$|(?:只|仅)(?:说|答|给)(?:出)?(?:中文)?全称)/u;
 const definitionSuffix = /^(?<subject>[\p{L}\p{N}][\p{L}\p{N}\/·-]{1,15}?)(?:是什么|是啥|是什么意思|有何作用|有什么用|的主要(?:作用|用途|功能)是什么)$/u;
 const definitionPrefix = /^(?:什么是|何谓|解释一下)(?<subject>[\p{L}\p{N}][\p{L}\p{N}\/·-]{1,15})$/u;
@@ -96,12 +96,16 @@ export function queryPlan(question, {relationships=false}={}) {
   if (matches.length === 1) {
     const [code, name] = matches[0];
     const intent = core.replaceAll(code.toLowerCase(), "").replaceAll(name, "");
-    if (definitionPattern.test(intent)) return {terms:matches, comparison:false};
+    const facets = normalize(question).toLowerCase().split(/[?？。！!，,；;]+/u).filter(Boolean);
+    const hasDefinitionDetails = facets.length > 1
+      && definitionPattern.test(facets[0].replaceAll(code.toLowerCase(), "").replaceAll(name, ""))
+      && facets.slice(1).every(part => /^(?:它|其|该协议)?(?:属于哪一?层|在哪一?层|(?:主要)?做什么|(?:主要)?负责什么|有什么作用)$/u.test(part));
+    if (definitionPattern.test(intent) || hasDefinitionDetails) return {terms:matches, comparison:false};
   }
   if (matches.length === 2 && question.length <= 72) {
     if (comparisonPattern.test(core)) return {terms:matches, comparison:true};
     const scoped = markTerms(core,matches).match(scopePattern);
-    if (scoped && scoped[1]!==scoped[2]) return {terms:[matches[Number(scoped[2])]],scope:matches[Number(scoped[1])],comparison:false};
+    if (scoped && scoped[1]!==scoped[2] && (definitionPattern.test(scoped.groups.intent) || /^(?:表示什么|指什么)$/u.test(scoped.groups.intent))) return {terms:[matches[Number(scoped[2])]],scope:matches[Number(scoped[1])],comparison:false};
   }
   if (relationships && question.length <= 72 && !comparisonPattern.test(core)) {
     const separated = question.normalize("NFKC").replace(explicitSlashPair,"$1 和 $2");

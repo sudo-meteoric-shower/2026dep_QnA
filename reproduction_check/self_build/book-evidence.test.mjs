@@ -11,6 +11,13 @@ const rank=(...chunks)=>chunks.map(k=>({k,score:.5}));
 
 test('识别限定语义的定义、双术语比较和短全称请求',()=>{
   assert.equal(queryPlan('DNS 的 TTL 是什么？').terms[0][0],'TTL');
+  for(const [question,scope] of [['DNS 缓存里的 TTL 有什么作用？','DNS'],['IP 首部里的 TTL 有什么作用？','IP']]){
+    const plan=queryPlan(question);
+    assert.equal(plan.scope[0],scope);
+    assert.equal(plan.terms[0][0],'TTL');
+  }
+  assert.equal(queryPlan('IP 是什么？它属于哪一层，主要做什么？').terms[0][0],'IP');
+  assert.equal(queryPlan('IP 是什么？现在的地址是多少？'),null);
   assert.equal(queryPlan('DNS 资源记录的 TTL 字段表示什么，使用什么单位？').scope[0],'DNS');
   assert.equal(queryPlan('实时传输控制协议是什么？').terms[0][0],'RTCP');
   assert.equal(queryPlan('TCP 和 IP 有什么区别？').comparison,true);

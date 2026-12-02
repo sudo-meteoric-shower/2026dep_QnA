@@ -611,7 +611,7 @@ async function run() {
     if(!summary.checks[kind]) log(kind,await waitEvent(kind+'-ready'));
   }
   if(webgpu && !bookRetrieveOnly) assert(summary.checks.llm.backend==='webgpu' && summary.checks.llm.vendor==='nvidia','未验证到 NVIDIA WebGPU 问答引擎');
-  if(nativeGpu) assert(summary.checks.llm.backend==='vulkan' && /NVIDIA/.test(summary.checks.llm.device),'未验证到 NVIDIA Vulkan 问答引擎');
+  if(nativeGpu && !bookRetrieveOnly) assert(summary.checks.llm.backend==='vulkan' && /NVIDIA/.test(summary.checks.llm.device),'未验证到 NVIDIA Vulkan 问答引擎');
   if(switchAfterLoad){
     await chooseModel();
     await button('#llmBtn');
@@ -637,9 +637,37 @@ async function run() {
       await waitEvent('kb-cleared');
       assert(await evaluate('state.bookCount>0&&Object.keys(state.files).length===0'),'清空临时文件影响教材');
     }
+    const checkedPageTypes=new Set();
     for(const item of questions) {
       if(!bookRetrieveOnly) await cdp('HeapProfiler.collectGarbage');
-      await answer(item.id,item.question,true);
+      const result=await answer(item.id,item.question,true);
+      if(process.argv.includes('--book-check-citations')){
+        for(const [i,source] of result.sources.entries()){
+          if(!source.pdf)continue;
+          const type=source.pdf[0]===source.pdf[1]?'single':'range';
+          if(checkedPageTypes.has(type))continue;
+          const selector='#chatBox > :last-child details details:nth-of-type('+(i+1)+')';
+          const scan=await evaluate(expression(async ({selector,source})=>{
+            const card=document.querySelector(selector);
+            if(!card || card.querySelector('img'))throw Error('原页应仅在点击引用后加载');
+            const list=card.parentElement;
+            if(!list.open)list.querySelector('summary').click();
+            card.querySelector('summary').click();
+            await new Promise(resolve=>card.addEventListener('toggle',resolve,{once:true}));
+            const imgs=[...card.querySelectorAll('img')];
+            if(card.querySelector('p').textContent!==source.text || imgs.length!==source.pdf[1]-source.pdf[0]+1)throw Error('原文或原页数量不符');
+            for(const [j,img] of imgs.entries()){
+              img.scrollIntoView();
+              await img.decode();
+              if(new URL(img.src).pathname!=='/api/book-page/'+source.sourceSha+'/'+(source.pdf[0]+j)+'.png')throw Error('原页定位错误');
+            }
+            list.querySelector('summary').click();
+            return imgs.map(img=>({page:img.alt,width:img.naturalWidth,height:img.naturalHeight}));
+          },{selector,source}));
+          log('citation-'+type,scan);
+          checkedPageTypes.add(type);
+        }
+      }
       fs.writeFileSync(path.join(privateDir,'book-'+resultTag+'.json'),JSON.stringify(summary,null,2));
     }
     return;

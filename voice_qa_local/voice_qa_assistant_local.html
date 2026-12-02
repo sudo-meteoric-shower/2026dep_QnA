@@ -45,6 +45,7 @@
     @keyframes blink { 50%{opacity:0;} }
     #dropZone.dragover { border-color:#165DFF; background:rgba(22,93,255,0.05); }
 
+    details[open] > summary > .evidence-preview { display:none; }
     #left-panel { width:100%; }
   </style>
 </head>
@@ -370,7 +371,7 @@
         for(const file of BookSearch.weights)await get("./models/"+BookSearch.model+"/"+file,manifest.modelFiles[file]);
         await get("./lib/transformers.min.js",manifest.engineSha);
         for(let i=0;i<chunks.length;i++)chunks[i].embedding=vectors.subarray(i*layout.dim,(i+1)*layout.dim);
-        book={chunks,index,mode};
+        book={chunks,index,mode,sourceSha:manifest.sourceSha};
         rebuildSearch();
         emit({type:"book-ready",title:manifest.book,count:chunks.length,pages:manifest.pageCount,mode});
       }catch(error){
@@ -524,7 +525,10 @@
                 BookSearch.selectEvidence(combinedBook.chunks,combinedBook.index,query,await encode(query),true,20));
             }
             calculationGrounded=Boolean(calculation && calculation.grounded(ranked.map(({k})=>k.text).join("\n")));
-            sources=ranked.map(r=>({source:r.k.source,score:r.score,text:r.k.text}));
+            sources=ranked.map(({k,score})=>({
+              source:k.source,score,text:k.text,
+              ...(book && book.chunks[k.id]===k && k.pdf ? {pdf:k.pdf,sourceSha:book.sourceSha} : {})
+            }));
             evidence=ranked.map((r,i)=>"资料"+(i+1)+"（"+r.k.source+"）："+r.k.text).join("\n");
             system=native && (study.guide || calculationGrounded || context)
               ? "用简体中文回答。教材给原理，题目给条件，允许据此推导；只有某个子问缺依据时才说明该项不足。先答所问，不复述资料。"
@@ -1124,17 +1128,64 @@
       setStatus('待机','bg-green-50 text-green-600');
     }
     function addUser(t){$('emptyHint')&&$('emptyHint').remove();const d=document.createElement('div');d.className='flex justify-end';d.innerHTML='<div class="bg-[#165DFF] text-white text-[13px] leading-relaxed rounded-lg rounded-br-sm px-3 py-2.5 max-w-[85%]"><i class="fas fa-user mr-1 opacity-70"></i>'+escHtml(t)+'</div>';chatBox.appendChild(d);chatBox.scrollTop=chatBox.scrollHeight;}
+    function citationCard(source){
+      const card=document.createElement('details');
+      card.className='mt-1 bg-white rounded px-2 py-1';
+      const title=document.createElement('summary');
+      title.className='cursor-pointer text-xs text-[#165DFF]';
+      const score=source.score==null?'补充证据':'检索得分 '+source.score.toFixed(2);
+      title.textContent=source.source+' · '+score+' · 查看原文';
+      const preview=document.createElement('span');
+      preview.className='evidence-preview block text-gray-500 text-xs';
+      preview.textContent=source.text.slice(0,100)+(source.text.length>100?'…':'');
+      title.append(preview);
+      const excerpt=document.createElement('p');
+      excerpt.className='mt-1 text-xs whitespace-pre-wrap';
+      excerpt.textContent=source.text;
+      card.append(title,excerpt);
+      if(!/^[a-f0-9]{64}$/.test(source.sourceSha) || !Array.isArray(source.pdf))return card;
+      const [start,end]=source.pdf;
+      if(!Number.isInteger(start)||!Number.isInteger(end)||start<1||end<start||end>9999)return card;
+      function loadPages(){
+        if(!card.open)return;
+        card.removeEventListener('toggle',loadPages);
+        for(let page=start;page<=end;page++){
+          const label='教材原页 · PDF 第 '+page+' 页';
+          const link=document.createElement('a');
+          link.className='block mt-2 text-xs text-[#165DFF]';
+          link.href='/api/book-page/'+source.sourceSha+'/'+page+'.png';
+          link.target='_blank';
+          link.rel='noopener';
+          link.textContent=label+'（打开大图）';
+          const scan=document.createElement('img');
+          scan.loading='lazy';
+          scan.alt=label;
+          scan.style.cssText='display:block;max-height:52vh;max-width:100%;width:auto';
+          scan.addEventListener('error',()=>{
+            const note=document.createElement('p');
+            note.textContent=label+'图像未找到，可核对上方完整摘录。';
+            link.replaceWith(note);
+          },{once:true});
+          scan.src=link.href;
+          link.append(scan);
+          card.append(link);
+        }
+      }
+      card.addEventListener('toggle',loadPages);
+      return card;
+    }
     function addAnswer(t,sources,usedRag){
       $('emptyHint')&&$('emptyHint').remove();
       const d=document.createElement('div');d.className='flex justify-start';
       let srcHtml='';
       if(sources&&sources.length&&usedRag){
-        srcHtml='<details class="mt-1.5 pt-1.5 border-t border-gray-200"><summary class="text-[9px] text-[#165DFF] cursor-pointer"><i class="fas fa-quote-left mr-1"></i>RAG 引用来源（'+sources.length+' 条）</summary>'+
-          sources.map(s=>'<div class="mt-1 text-[9px] text-gray-500 bg-white rounded px-1.5 py-1"><span class="text-green-600">'+escHtml(s.source)+'</span> · '+(s.score==null?'补充证据':'相似度 '+s.score.toFixed(2))+'<div class="text-gray-400 mt-0.5 line-clamp-2">'+escHtml(s.text.slice(0,100))+'…</div></div>').join('')+'</details>';
+        srcHtml='<details class="mt-1.5 pt-1.5 border-t border-gray-200"><summary class="text-[9px] text-[#165DFF] cursor-pointer"><i class="fas fa-quote-left mr-1"></i>RAG 引用来源（'+sources.length+' 条）</summary></details>';
       }
       d.innerHTML='<div class="bg-gray-100 text-gray-800 text-[13px] leading-relaxed rounded-lg rounded-bl-sm px-3 py-2.5 max-w-[88%]">'+
         (usedRag?'<span class="text-[9px] px-1 py-0.5 rounded bg-green-50 text-green-600 mr-1">RAG</span>':'')+'<span class="whitespace-pre-line">'+escHtml(t)+'</span>'+
         srcHtml+'<div class="mt-1.5 pt-1.5 border-t border-gray-200"><button onclick="speakAnswer(this)" data-answer="'+escAttr(t)+'" class="text-[#165DFF] text-[9px]"><i class="fas fa-volume-up mr-1"></i>播报</button></div></div>';
+      const citations=d.querySelector('details');
+      if(citations)for(const source of sources)citations.append(citationCard(source));
       chatBox.appendChild(d);chatBox.scrollTop=chatBox.scrollHeight;
     }
     function speakAnswer(btn){

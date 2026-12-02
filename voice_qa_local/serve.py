@@ -10,6 +10,7 @@ import argparse
 import http.server
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -30,6 +31,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         ".json": "application/json",
         ".html": "text/html",
     }
+
+    def translate_path(self, path):
+        # Only the numbered scans produced when building this source's index.
+        match = re.fullmatch(r"/api/book-page/([a-f0-9]{64})/([1-9][0-9]{0,3})\.png", path)
+        if match:
+            digest, page = match.groups()
+            scans = APP.parent / "reproduction_check" / "private" / f"network-{digest}" / "images"
+            return str(scans / f"{int(page):03d}.png")
+        return super().translate_path(path)
 
     def send_json(self, status, payload):
         data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
