@@ -24,6 +24,8 @@
 
     .mic-btn { transition:all 0.25s ease; }
     .mic-btn.recording { background:#F53F3F !important; box-shadow:0 0 0 8px rgba(245,63,63,0.12),0 6px 18px rgba(245,63,63,0.35); }
+    /* 装饰层覆盖了按钮位置，但不能参与命中测试，否则录音后第二次点击落在光圈上。 */
+    .pulse-ring,.pulse-ring::before,.pulse-ring::after { pointer-events:none; }
     .pulse-ring { display:none; }
     .mic-btn.recording + .pulse-ring { display:block; }
     .pulse-ring::before,.pulse-ring::after { content:''; position:absolute; inset:-10px; border-radius:50%; border:2px solid rgba(245,63,63,0.5); animation:ripple 1.4s ease-out infinite; }
@@ -181,13 +183,18 @@
         <div class="shrink-0 border-t border-gray-100 px-3 py-2 bg-white">
           <div class="flex items-center gap-2">
             <div class="relative shrink-0">
-              <button id="micBtn" onclick="toggleRecording()" class="mic-btn w-11 h-11 rounded-full bg-[#165DFF] text-white flex items-center justify-center shadow-md shadow-blue-200 btn-click" title="点击录音，再次点击结束"><i class="fas fa-microphone text-base" id="micIcon"></i></button>
+              <button id="micBtn" type="button" aria-label="开始录音" aria-pressed="false" onclick="toggleRecording()" class="mic-btn w-11 h-11 rounded-full bg-[#165DFF] text-white flex items-center justify-center shadow-md shadow-blue-200 btn-click" title="点击录音，再次点击结束"><i class="fas fa-microphone text-base" id="micIcon"></i></button>
               <div class="pulse-ring"></div>
             </div>
-            <input id="questionInput" type="text" placeholder="输入问题（结合知识库作答），回车发送" class="form-input flex-1 min-w-0 border border-gray-300 rounded-lg px-3 py-2 text-[11px] outline-none" onkeydown="if(event.key==='Enter')sendQuestion()">
+            <input id="questionInput" type="text" placeholder="输入问题（结合知识库作答），回车发送" class="form-input flex-1 min-w-0 border border-gray-300 rounded-lg px-3 py-2 text-[11px] outline-none" onkeydown="if(event.key==='Enter'&&!event.isComposing)sendQuestion()">
             <button onclick="sendQuestion()" class="btn bg-[#165DFF] text-white px-3 py-2 rounded-lg text-[11px] shrink-0" title="发送问题"><i class="fas fa-paper-plane"></i></button>
             <button onclick="speakAnswer(null)" class="btn bg-purple-600 text-white px-3 py-2 rounded-lg text-[11px] shrink-0" title="播报最新回答"><i class="fas fa-volume-up"></i></button>
             <button onclick="resetAll()" class="btn bg-gray-100 text-gray-600 px-3 py-2 rounded-lg text-[11px] shrink-0" title="清空对话"><i class="fas fa-eraser"></i></button>
+          </div>
+          <div id="voiceDraft" hidden class="mt-1.5 text-[10px] text-gray-600" aria-live="polite">
+            <span id="voiceDraftHint"></span>
+            <button type="button" id="useVoiceDraft" onclick="usePendingVoiceDraft()" hidden>采用语音转写</button>
+            <span id="voiceTerms" class="inline-flex flex-wrap gap-1"></span>
           </div>
           <div class="flex items-center justify-between mt-1.5">
             <div class="flex items-center gap-[2px] h-5 w-28" id="waveBox">
@@ -210,6 +217,8 @@
     import * as NativeChat from "./native-chat.mjs";
     import * as Study from "./study-answer.mjs";
     import {calculationFor} from "./study-calc.mjs";
+    import {cleanSpeechTranscript} from "./speech-transcript.mjs";
+    import {speechTermSuggestions} from "./speech-terms.mjs";
     let studyAnchor="";
     const emit = msg => window.dispatchEvent(new CustomEvent("engine-msg", {detail:msg}));
     let HF;
@@ -486,7 +495,8 @@
         if(type==="transcribe"){
           if(!asr) throw new Error("语音识别模型未加载");
           const out=await asr(m.pcm,{language:"chinese",task:"transcribe"});
-          emit({type:"transcript",text:cleanTranscript(out.text||"")}); return;
+          const text=cleanSpeechTranscript(out.text);
+          emit({type:"transcript",id:m.id,text,suggestions:speechTermSuggestions(text)}); return;
         }
 
         if(type==="reset-context"){ studyAnchor=""; return; }
@@ -557,27 +567,10 @@
         }
 
       }catch(err){
-        emit({type:"error",stage:type,message:String((err&&err.message)||err)});
+        emit({type:"error",stage:type,id:m.id,message:String((err&&err.message)||err)});
       }
     }
 
-    // 语音转录清洗：去 Whisper 常见幻觉（重复句、"谢谢观看/字幕由..."等）、规整标点
-    function cleanTranscript(t){
-      let s=String(t||"").trim();
-      // 去时间戳标记与常见幻觉短语
-      s=s.replace(/<\|\d+(?:\.\d+)?\|>/g,"").replace(/\[\d{2}:\d{2}(:\d{2})?\->\d{2}:\d{2}(:\d{2})?\]/g,"");
-      s=s.replace(/(谢谢观看|感谢观看|字幕由.*?提供|请不吝点赞|订阅.*?频道|转载请注明|www\.\S+|HTTP\S*)/gi,"");
-      // 只有重复字幕标签的残片没有可发送的正文，保留含实际内容的字幕相关问题。
-      if (/^[\s（(【\[]*字幕(?:\s*[:：]\s*字幕)+[\s）)】\]。.!！…]*$/u.test(s)) return "";
-      // 连续重复句/短语去重（Whisper 在小音频上易循环）
-      const seg=s.split(/(?<=[。！？!?，,])/).map(x=>x.trim()).filter(Boolean);
-      const seen=new Set(), uniq=[];
-      for(const g of seg){ const k=g.replace(/[\s，,。！？!?]/g,""); if(!k||seen.has(k))continue; seen.add(k);uniq.push(g); }
-      s=uniq.join("").trim();
-      // 同一短句连续重复 N 次（无标点分隔）折叠为一次
-      s=s.replace(/(.{2,12}?)\1{2,}/g,"$1");
-      return s.replace(/\s+/g," ").trim();
-    }
     // 统一清洗模型输出：剥离思考段、控制 token、Markdown 残留，规范空白
     function cleanAnswer(t,finishReason){
       if(MODEL_FILES.llm.native) return Study.cleanStudyAnswer(t,finishReason);
@@ -752,10 +745,14 @@
         $('downloadInfo').textContent='知识库索引完成，共 '+m.total+' 个向量块';return;
       }
       if(m.type==='kb-cleared'){updateKBStat();return;}
-      if(m.type==='transcript'){onTranscript(m.text);return;}
+      if(m.type==='transcript'){onTranscript(m);return;}
       if(m.type==='answer-delta'){onAnswerDelta(m.text);return;}
       if(m.type==='answer'){onAnswer(m.text,m.sources,m.usedRag);return;}
       if(m.type==='error'){
+        if(m.stage==='transcribe'){
+          if(m.id!==activeTranscript) return;
+          activeTranscript=null;
+        }
         const sw=$('streamWrap');if(sw)sw.remove();
         setStatus('出错','bg-red-50 text-red-600');$('downloadInfo').textContent=m.stage+' 失败：'+m.message;
         const keys=['load-asr','load-llm','load-embed'];
@@ -879,8 +876,17 @@
     function clearKB(){state.files={};renderFileList();configure();worker.postMessage({type:'clear-kb'});$('downloadInfo').textContent=state.bookCount?'已清空临时资料':'知识库已清空';}
 
     /* ===== 录音（Web Audio 直采 16kHz 单声道 PCM，绕开 webm 编解码兼容问题）===== */
-    let recording=false, audioCtx=null, mediaStream=null, srcNode=null, procNode=null, gainNode=null, silentNode=null;
+    let recording=false, openingMic=false, recordingEpoch=0;
+    let audioCtx=null, mediaStream=null, srcNode=null, procNode=null, gainNode=null, silentNode=null;
     let pcmChunks=[], recTimer=null, waveTimer=null, peakLevel=0;
+    function updateMicButton(){
+      const button=$('micBtn');
+      button.classList.toggle('recording',recording);
+      button.setAttribute('aria-pressed',String(recording));
+      button.setAttribute('aria-label',recording?'停止录音':'开始录音');
+      button.title=recording?'点击停止录音':'点击开始录音';
+      $('micIcon').className=recording?'fas fa-stop text-sm':'fas fa-microphone text-lg';
+    }
     function setWave(on){
       const bars=document.querySelectorAll('.wave-bar');
       if(waveTimer){clearInterval(waveTimer);waveTimer=null;}
@@ -936,18 +942,28 @@
     }
     async function toggleRecording(){
       if(recording){stopRecording();return;}
+      if(openingMic || activeTranscript!==null) return;
       if(state.asr!=='ready'){alert('请先加载语音识别模型');return;}
       if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){alert('当前浏览器不支持麦克风采集，请在 localhost 或 HTTPS 下使用');return;}
+      openingMic=true;
+      const epoch=++recordingEpoch;
       try{
-        // 关键：关闭 autoGainControl（与浏览器AGC叠加会削波失真）；保留基础降噪与回声消除
-        mediaStream=await openMicrophone();
+        // 异步权限返回前若已清空页面，关闭迟到的音轨，不恢复录音。
+        const stream=await openMicrophone();
+        if(epoch!==recordingEpoch){stream.getTracks().forEach(track=>track.stop());return;}
+        mediaStream=stream;
       }catch(err){
-        alert('无法访问麦克风：'+err.message+'。请在地址栏允许麦克风权限，并确认使用 localhost 或 HTTPS 访问。');return;
+        if(epoch===recordingEpoch){
+          openingMic=false;
+          alert('无法访问麦克风：'+err.message+'。请在地址栏允许麦克风权限，并确认使用 localhost 或 HTTPS 访问。');
+        }
+        return;
       }
       try{
         const AC=window.AudioContext||window.webkitAudioContext;
         audioCtx=new AC({sampleRate:16000});
         await audioCtx.resume();
+        if(epoch!==recordingEpoch) return;
         srcNode=audioCtx.createMediaStreamSource(mediaStream);
         // 不再固定放大2倍：直接采集原始PCM，避免削波；归一化留到结束后统一做
         silentNode=audioCtx.createGain();silentNode.gain.value=0;
@@ -963,13 +979,14 @@
         srcNode.connect(procNode);
         procNode.connect(silentNode);silentNode.connect(audioCtx.destination);
       }catch(err){
-        alert('音频初始化失败：'+err.message);cleanupAudio();return;
+        if(epoch===recordingEpoch){openingMic=false;cleanupAudio();alert('音频初始化失败：'+err.message);}
+        return;
       }
-      recording=true;
-      $('micBtn').classList.add('recording');$('micIcon').className='fas fa-stop text-sm';
+      openingMic=false;recording=true;
+      updateMicButton();
       $('micHint').textContent='录音中 · '+(mediaStream.getAudioTracks()[0]?.label || '麦克风')+' · 再次点击结束';setStatus('录音中','bg-red-50 text-red-600');
       setWave(true);resetPipe();pipe(1,'active');
-      recTimer=setTimeout(()=>{if(recording)stopRecording();},20000);
+      recTimer=setTimeout(()=>{if(recording && epoch===recordingEpoch)stopRecording();},20000);
     }
     // VAD：按帧能量裁剪首尾静音，避免静音段让 Whisper 产生幻觉文本
     function trimSilence(pcm,sr){
@@ -990,42 +1007,90 @@
       if(b<=a) return pcm;
       return pcm.slice(a*win,(b+1)*win);
     }
+    function prepareRecording(raw){
+      if(raw.length<1600) return null;
+      let pcm=trimSilence(raw,16000);
+      if(pcm.length<1600) pcm=raw;
+      let rms=0;for(let i=0;i<pcm.length;i++)rms+=pcm[i]*pcm[i];
+      rms=Math.sqrt(rms/pcm.length);
+      if(rms<0.001) return null;
+      const target=0.18, k=Math.min(6,target/rms);
+      for(let i=0;i<pcm.length;i++){let v=pcm[i]*k;pcm[i]=v>1?1:(v<-1?-1:v);}
+      return pcm;
+    }
     function stopRecording(){
       if(!recording)return;
-      clearTimeout(recTimer);recording=false;
-      $('micBtn').classList.remove('recording');$('micIcon').className='fas fa-microphone text-lg';
+      clearTimeout(recTimer);recTimer=null;recording=false;
+      updateMicButton();
       $('micHint').textContent='点击录音，再次点击结束（≤20s）';setWave(false);
       let total=0;pcmChunks.forEach(c=>total+=c.length);
       const raw=new Float32Array(total);let off=0;
       pcmChunks.forEach(c=>{raw.set(c,off);off+=c.length;});
       pcmChunks=[];cleanupAudio();
       if(total<1600){setStatus('录音太短','bg-amber-50 text-amber-600');alert('录音时间太短，请多说几个字');return;}
-      // VAD 裁剪首尾静音
-      let pcm=trimSilence(raw,16000);
-      if(pcm.length<1600) pcm=raw; // 裁剪过度则回退
-      let rms=0;for(let i=0;i<pcm.length;i++)rms+=pcm[i]*pcm[i];
-      rms=Math.sqrt(rms/pcm.length);
-      if(rms<0.001){setStatus('未检测到声音','bg-amber-50 text-amber-600');alert('未检测到声音，请靠近麦克风并确认已允许权限');return;}
-      // RMS 归一化到目标电平（比峰值归一化更稳，不会被单个脉冲主导）
-      const target=0.18, k=Math.min(6,target/rms);
-      for(let i=0;i<pcm.length;i++){let v=pcm[i]*k;pcm[i]=v>1?1:(v<-1?-1:v);}
+      const pcm=prepareRecording(raw);
+      if(!pcm){setStatus('未检测到声音','bg-amber-50 text-amber-600');alert('未检测到声音，请靠近麦克风并确认已允许权限');return;}
       pipe(1,'done');pipe(2,'active');setStatus('语音识别中…','bg-blue-50 text-[#165DFF]');
-      worker.postMessage({type:'transcribe',pcm},[pcm.buffer]);
+      activeTranscript=recordingEpoch;
+      worker.postMessage({type:'transcribe',id:activeTranscript,pcm},[pcm.buffer]);
     }
 
     /* ===== 问答 ===== */
     const SYSTEM='你是专业的中文语音问答助手。请直接用中文回答，内容准确、简明（两三句，不超过120字）。只输出最终答案，不要输出思考过程、推理步骤或任何标记，不要使用Markdown格式。';
-    function onTranscript(text){
+    let activeTranscript=null, pendingVoiceDraft=null;
+    function clearVoiceDraft(){
+      pendingVoiceDraft=null;
+      $('voiceDraft').hidden=true;
+      $('useVoiceDraft').hidden=true;
+      $('voiceTerms').replaceChildren();
+    }
+    function showVoiceDraft(draft){
+      const input=$('questionInput');
+      input.value=draft.text;
+      $('useVoiceDraft').hidden=true;
+      $('voiceDraft').hidden=false;
+      $('voiceDraftHint').textContent='语音草稿：可修改，按回车或点击发送确认。';
+      const terms=$('voiceTerms'); terms.replaceChildren();
+      for(const {from,replace,name,start} of draft.suggestions || []){
+        const choice=document.createElement('button');
+        choice.type='button';
+        choice.className='btn rounded bg-blue-50 px-1.5 text-[#165DFF]';
+        choice.textContent=from+' → '+replace;
+        choice.title=name+'（点击才会替换）';
+        choice.onclick=()=>{
+          if(input.value!==draft.text || input.value.slice(start,start+from.length)!==from) return;
+          input.setRangeText(replace,start,start+from.length,'end');
+          terms.replaceChildren();
+          input.focus();
+        };
+        terms.append(choice);
+      }
+    }
+    function usePendingVoiceDraft(){
+      if(!pendingVoiceDraft) return;
+      const draft=pendingVoiceDraft;
+      pendingVoiceDraft=null;
+      showVoiceDraft(draft);
+    }
+    function onTranscript(draft){
+      if(draft.id!==activeTranscript || activeTranscript===null) return;
+      activeTranscript=null;
       pipe(2,'done');
-      if(!text){setStatus('未识别到内容','bg-amber-50 text-amber-600');return;}
-      addUser(text);
-      if(state.llm!=='ready'){addAnswer('识别成功，但问答模型尚未加载。',[],false);setStatus('模型未加载','bg-amber-50 text-amber-600');return;}
-      doGenerate(text);
+      if(!draft.text){setStatus('未识别到内容','bg-amber-50 text-amber-600');return;}
+      clearVoiceDraft();
+      if(!$('questionInput').value.trim()) showVoiceDraft(draft);
+      else {
+        pendingVoiceDraft=draft;
+        $('voiceDraft').hidden=false;
+        $('useVoiceDraft').hidden=false;
+        $('voiceDraftHint').textContent='已有输入，未覆盖；可点击采用新转写：'+draft.text+' ';
+      }
+      setStatus('语音草稿待确认','bg-blue-50 text-[#165DFF]');
     }
     function sendQuestion(){
       const q=$('questionInput').value.trim();if(!q){alert('请输入问题');return;}
       if(state.llm!=='ready'){alert('请先加载问答模型');return;}
-      $('questionInput').value='';resetPipe();pipe(1,'done');pipe(2,'done');addUser(q);doGenerate(q);
+      $('questionInput').value='';clearVoiceDraft();resetPipe();pipe(1,'done');pipe(2,'done');addUser(q);doGenerate(q);
     }
     function doGenerate(q){
       if($('ragToggle').checked&&state.emb==='ready'&&(state.bookCount||Object.keys(state.files).length))pipe(3,'active');
@@ -1089,14 +1154,18 @@
     function resetPipe(){for(let i=1;i<=5;i++){const el=$('pipe'+i);if(el){el.classList.remove('active','done');}}}
     function resetAll(){
       worker.postMessage({type:'reset-context'});
-      recording=false;clearTimeout(recTimer);cleanupAudio();
-      $('micBtn').classList.remove('recording');$('micIcon').className='fas fa-microphone text-lg';setWave(false);
+      ++recordingEpoch;openingMic=false;recording=false;activeTranscript=null;
+      clearVoiceDraft();
+      clearTimeout(recTimer);recTimer=null;pcmChunks=[];cleanupAudio();
+      updateMicButton();setWave(false);
+      $('micHint').textContent='点击录音，再次点击结束（≤20s）';
       chatBox.innerHTML='<div class="text-center text-gray-300 text-xs py-10" id="emptyHint"><i class="fas fa-comment-dots text-2xl block mb-1"></i>加载模型并上传知识库后，说话或输入专业问题</div>';
       $('questionInput').value='';$('latencyText').textContent='—';currentAnswer='';resetPipe();setStatus('待机','bg-green-50 text-green-600');
     }
     /* 拖拽上传 */
     document.addEventListener('DOMContentLoaded',()=>{
       configure();checkLocal();
+      $('questionInput').addEventListener('input',()=>{$('voiceTerms').replaceChildren();});
       if(location.protocol==='file:'){
         const w=$('protoWarn');
         w.classList.remove('hidden');

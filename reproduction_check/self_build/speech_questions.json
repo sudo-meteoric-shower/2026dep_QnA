@@ -1,0 +1,10 @@
+[
+  {"id":"net01","spoken":"T C P 和 I P 的关联是什么？","terms":["TCP","IP"]},
+  {"id":"net02","spoken":"U D P 和 T C P 有什么区别？","terms":["UDP","TCP"]},
+  {"id":"net03","spoken":"请解释 D N S 缓存里的 T T L。","terms":["DNS","TTL"]},
+  {"id":"net04","spoken":"C R C 的余数等于零意味着什么？","terms":["CRC","余数"]},
+  {"id":"net05","spoken":"拿到子网掩码后，怎么求广播地址？","terms":["子网掩码","广播地址"]},
+  {"id":"net06","spoken":"A R P 怎么找到下一跳的 M A C 地址？","terms":["ARP","MAC"]},
+  {"id":"net07","spoken":"为什么传输层要做拥塞控制？","terms":["传输层","拥塞控制"]},
+  {"id":"net08","spoken":"循环冗余校验能保证绝对不漏检吗？","terms":["循环冗余校验","漏检"]}
+]

@@ -6,6 +6,10 @@ const app = path.join(runDir, '..', 'voice_qa_local');
 const webgpu = process.argv.includes('--webgpu');
 const nativeGpu = process.argv.includes('--native-gpu');
 const reuseLoadedNative = process.argv.includes('--reuse-loaded-native');
+const asrInputOnly = process.argv.includes('--asr-input-only');
+const asrSuiteModel=process.argv.find(arg=>arg.startsWith('--asr-suite='))?.slice('--asr-suite='.length);
+if(asrInputOnly && !nativeGpu) throw new Error('语音输入测试使用本机 Vulkan 版页面，不加载问答模型');
+if(asrSuiteModel && (!asrInputOnly || !['base','small'].includes(asrSuiteModel))) throw new Error('请指定语音输入测试和有效的 ASR 对照模型');
 if(reuseLoadedNative && !nativeGpu) throw new Error('只能复用已加载的本机 Vulkan 服务');
 const high=process.argv.includes('--high');
 const matrix=process.argv.includes('--matrix');
@@ -75,8 +79,8 @@ const privateDir=path.join(runDir,'private');
 const freeRam=require('node:os').freemem();
 console.log('启动前可用资源',gpuMemory+' MiB 显存',Math.round(freeRam/2**20)+' MiB 内存');
 // 复用路径只增加静音浏览器，不另加载 GPU 模型；仍保留测试中的 4 GiB RAM/1 GiB 显存保护。
-const startVram=reuseLoadedNative?1024:(webgpu || nativeGpu)?6144:512;
-const startRam=reuseLoadedNative?5:monitorResources?8:7;
+const startVram=asrInputOnly||reuseLoadedNative?1024:(webgpu || nativeGpu)?6144:512;
+const startRam=asrInputOnly||reuseLoadedNative?5:monitorResources?8:7;
 if(Number(gpuMemory)<startVram || freeRam<startRam*2**30) throw new Error('可用资源不足，本轮未启动测试');
 const profile = fs.mkdtempSync(path.join(runDir, 'edge-profile-'));
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -513,6 +517,85 @@ async function run() {
   }
   if(modelChoice && !switchAfterLoad) await chooseModel();
   if(high) await evaluate("document.getElementById('precisionSelect').value='high';onPrecisionChange()");
+  if(asrInputOnly){
+    if(asrSuiteModel) await evaluate(expression(model=>{
+      document.querySelector('#asrModel').value=model;
+      onModelChange('asr');
+    },asrSuiteModel));
+    await button('#asrBtn');
+    log('asr',await waitEvent('asr-ready'));
+    if(asrSuiteModel){
+      const fixtures=JSON.parse(fs.readFileSync(path.join(runDir,'self_build','speech_questions.json'),'utf8').replace(/^\uFEFF/,''));
+      for(const fixture of fixtures){
+        assert(/^net\d\d$/.test(fixture.id),'无效的录音测试编号');
+        const audio=fs.readFileSync(path.join(privateDir,'speech-fixtures',fixture.id+'.wav'));
+        await evaluate(expression(({id,audio})=>{
+          window.testEvents.length=0;
+          const bytes=Uint8Array.from(atob(audio),c=>c.charCodeAt(0));
+          const view=new DataView(bytes.buffer);
+          let fmt=null, data=null;
+          for(let offset=12;offset+8<=bytes.length;){
+            const type=String.fromCharCode(...bytes.subarray(offset,offset+4));
+            const len=view.getUint32(offset+4,true), begin=offset+8;
+            if(begin+len>bytes.length) throw new Error('损坏的 WAV 文件');
+            if(type==='fmt ' && len>=16) fmt=[view.getUint16(begin,true),view.getUint16(begin+2,true),view.getUint32(begin+4,true),view.getUint16(begin+14,true)];
+            if(type==='data') data=bytes.subarray(begin,begin+len);
+            offset=begin+len+(len%2);
+          }
+          if(String(fmt)!=='1,1,16000,16' || !data?.length || data.length%2) throw new Error('录音须为 16 kHz PCM16 单声道');
+          const dv=new DataView(data.buffer,data.byteOffset,data.byteLength), raw=Float32Array.from({length:data.length/2},(_,i)=>dv.getInt16(i*2,true)/32768);
+          window.testAsrStart=performance.now();
+          const pcm=prepareRecording(raw);
+          if(!pcm) throw new Error('测试录音无有效声音');
+          worker.postMessage({type:'transcribe',id,pcm});
+        },{id:fixture.id,audio:audio.toString('base64')}));
+        const transcript=await waitEvent('transcript');
+        assert(transcript.id===fixture.id,'测试输出串题');
+        const norm=transcript.text.normalize('NFKC').toUpperCase();
+        const words=new Set(norm.match(/[A-Z][A-Z0-9]*/g)||[]);
+        const hits=fixture.terms.filter(term=>/^[A-Z]+$/.test(term)?words.has(term):norm.includes(term));
+        log(fixture.id,{text:transcript.text,hits,expected:fixture.terms,ms:Math.round(transcript.ts-await evaluate('window.testAsrStart')),suggestions:transcript.suggestions});
+      }
+      return;
+    }
+    await button('#micBtn');
+    await poll(()=>evaluate('recording'),4000,'capture start');
+    await pause(4200);
+    const hit=await evaluate(`(() => {
+      const b=document.querySelector('#micBtn'), p=document.querySelector('.pulse-ring'), r=b.getBoundingClientRect();
+      const x=r.left+r.width/2,y=r.top+r.height/2;
+      p.style.pointerEvents='auto'; document.head.insertAdjacentHTML('beforeend','<style id="probeOldRing">.pulse-ring::before,.pulse-ring::after { pointer-events:auto !important; }</style>');
+      const old=document.elementFromPoint(x,y)===p;
+      p.style.removeProperty('pointer-events');document.querySelector('#probeOldRing').remove();
+      return {oldRingIntercepts:old,newHitsButton:document.elementFromPoint(x,y)?.closest('#micBtn')===b,elapsed:performance.now()};
+    })()`);
+    assert(hit.oldRingIntercepts && hit.newHitsButton,'未复现旧光圈遮挡或新按钮仍不可命中');
+    await button('#micBtn');
+    const stopped=await evaluate(`({pressed:document.querySelector('#micBtn').getAttribute('aria-pressed'),trackClosed:mediaStream===null,timerCleared:recTimer===null,stoppedAt:performance.now()})`);
+    assert(stopped.pressed==='false' && stopped.trackClosed && stopped.timerCleared && stopped.stoppedAt-hit.elapsed<1000,'点击后未立即停止并释放音轨');
+    const transcript=await waitEvent('transcript');
+    assert(/语音识别/u.test(transcript.text),'示例录音未得到预期的简体技术词');
+    const draft=await evaluate(`(() => {
+      const input=document.querySelector('#questionInput');
+      const liveDraft=input.value;
+      const noAutoSend=!document.querySelector('.flex.justify-end');
+      activeTranscript=10001;input.value='已有文字';
+      onTranscript({id:10001,text:'TCC 的报文段怎样提供可靠传输？',suggestions:[{from:'TCC',replace:'TCP',name:'传输控制协议',start:0}]});
+      const preserved=input.value==='已有文字' && !document.querySelector('#useVoiceDraft').hidden;
+      document.querySelector('#useVoiceDraft').click();
+      const candidateNotAutomatic=input.value.startsWith('TCC');
+      document.querySelector('#voiceTerms button').click();
+      const suggestionApplied=input.value.startsWith('TCP');
+      let sent=null;
+      const originalGenerate=doGenerate, originalState=state.llm;
+      try{doGenerate=q=>{sent=q;};state.llm='ready';sendQuestion();}
+      finally{doGenerate=originalGenerate;state.llm=originalState;}
+      return {liveDraft,noAutoSend,preserved,candidateNotAutomatic,suggestionApplied,sent};
+    })()`);
+    assert(draft.liveDraft===transcript.text && draft.noAutoSend && draft.preserved && draft.candidateNotAutomatic && draft.suggestionApplied && draft.sent.startsWith('TCP'),'语音草稿、输入保护或手动确认回归失败');
+    log('asrInputOnly',{...hit,...stopped,stopActionMs:Math.round(stopped.stoppedAt-hit.elapsed),transcript,draft});
+    return;
+  }
   if(ortProbe || process.argv.includes('--llm-first')){
     await button('#llmBtn');
     log('llm',await waitEvent('llm-ready'));
@@ -638,6 +721,7 @@ async function run() {
     await button('#micBtn');
     const transcript=await waitEvent('transcript');
     log('transcript',transcript);
+    if(await evaluate('Boolean(document.getElementById("voiceDraft"))')) await button('button[title="发送问题"]');
     await collectAnswer('voice');
     log('voiceMs',await evaluate('Math.round(window.testEvents.find(e=>e.type==="answer").ts-window.stopAt)'));
     await button('button[title="播报最新回答"]');
@@ -668,6 +752,7 @@ async function run() {
   if (classroomVoiceRun) await evaluate('document.querySelector("#ragToggle").checked = false');
   await button('#micBtn');
   log('transcript',await waitEvent('transcript'));
+  if(await evaluate('Boolean(document.getElementById("voiceDraft"))')) await button('button[title="发送问题"]');
   const voiceAnswer = await collectAnswer('voiceAnswer');
   await button('button[title="播报最新回答"]');
   await poll(() => evaluate('window.testSpeech.some(e => e.event === "end" || e.event === "error")'),25000,'speech end');
@@ -692,7 +777,7 @@ async function run() {
 }
 run().catch(e => {summary.failure=e.stack;console.error(e);process.exitCode=1;}).finally(async () => {
   stopMonitoring?.();
-  fs.writeFileSync(indexInput || bookTest ? path.join(privateDir,'book-'+(resultTag||'build')+'.json') : audit ? resultFile : path.join(runDir,classroomVoiceRun ? 'classroom_voice.json' : shortVoiceRun ? 'voice_followup.json' : 'result.json'),JSON.stringify(summary,null,2)+'\n');
+  fs.writeFileSync(asrInputOnly ? path.join(privateDir,'asr-'+(resultTag||asrSuiteModel||'input')+'.json') : indexInput || bookTest ? path.join(privateDir,'book-'+(resultTag||'build')+'.json') : audit ? resultFile : path.join(runDir,classroomVoiceRun ? 'classroom_voice.json' : shortVoiceRun ? 'voice_followup.json' : 'result.json'),JSON.stringify(summary,null,2)+'\n');
   if (ws) {
     await cdp('Browser.close').catch(()=>{});
     ws.close();
