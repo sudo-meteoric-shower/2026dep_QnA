@@ -65,3 +65,13 @@ node --test reproduction_check/self_build/study-answer.test.mjs reproduction_che
 ```
 
 [关系、后续步骤与条件推导题](study_relations_scenarios.json)含截图原问及口语变式。关系题优先检索能说明两者交互的正文证据，而不是只返回两个定义。复现实测时保持题目顺序。如果本仓库的 Vulkan 页面已在 8001 打开且模型已就绪，可在原静音命令中追加 `--reuse-loaded-native`；验证器检查页面一致后只启动独立静音浏览器，不加载第二套问答模型，也不关闭现有服务。复用仍需 5 GiB 可用 RAM，并保留运行时资源保护。
+
+### 本地预建教材图谱与答案配图
+
+先完成整书 OCR 和结构化索引，然后在项目工作树根目录运行下面的命令。重建正文索引后再次执行。构建器使用已有 Node.js、Python 和 Pillow，无需加载问答模型。
+
+```powershell
+node reproduction_check/self_build/build-figure-graph.mjs
+```
+
+图谱和按内容哈希命名的预览图保存在本机 `voice_qa_local/book-index/<索引版本>/figure-graph/`。构建器检查正文分块指纹，先写预览，再替换图谱文件。网页校验教材和分块版本，按概念、正文中的图号引用及原页关系检索。问答时加载小型图谱并按需读取命中的图片；点击答案下方的图可打开本地教材原页。原页访问需要保留建库时的扫描目录。建库依靠教材图题与 OCR 图内标签，箭头和拓扑的含义仍须查教材说明或原图。

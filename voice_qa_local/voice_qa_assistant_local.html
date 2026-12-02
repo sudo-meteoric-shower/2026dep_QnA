@@ -372,7 +372,13 @@
         for(const file of BookSearch.weights)await get("./models/"+BookSearch.model+"/"+file,manifest.modelFiles[file]);
         await get("./lib/transformers.min.js",manifest.engineSha);
         for(let i=0;i<chunks.length;i++)chunks[i].embedding=vectors.subarray(i*layout.dim,(i+1)*layout.dim);
-        book={chunks,index,mode,sourceSha:manifest.sourceSha};
+        book={chunks,index,mode,sourceSha:manifest.sourceSha,version:manifest.version,
+              chunkSha:layout.files.chunks.sha,graphRoot:root+manifest.version+"/figure-graph/"};
+        if(mode==="structured-mixed"){
+          const current=book;
+          current.graphReady=fetch(current.graphRoot+"graph.json").then(r=>r.ok?r.json():null)
+            .then(data=>Figures.prepareFigureGraph(data,current)).catch(()=>null);
+        }
         rebuildSearch();
         emit({type:"book-ready",title:manifest.book,count:chunks.length,pages:manifest.pageCount,mode});
       }catch(error){
@@ -532,30 +538,40 @@
             });
             sources=ranked.map(sourceFor);
             evidence=ranked.map((r,i)=>"资料"+(i+1)+"（"+r.k.source+"）："+r.k.text).join("\n");
-            if(combinedBook && book && Figures.wantsFigure(q)){
-              if(!book.figures){
+            if(combinedBook && book){
+              const graph=await book.graphReady;
+              const explicit=Figures.wantsFigure(q);
+              if(explicit && !graph && !book.figures){
                 const res=await fetch("./api/book-figures/"+book.sourceSha+".json").catch(()=>null);
                 if(res?.ok)book.figures=await res.json().catch(()=>null);
               }
-              const figures=Figures.findFigures(book.figures||[],q).map(f=>({
+              const direct=explicit ? Figures.findFigures(graph?.figures||book.figures||[],q) : [];
+              const chunkIds=ranked.filter(({k})=>book.chunks[k.id]===k).map(({k})=>k.id);
+              const related=direct.length ? null : Figures.relatedFigure(graph,q,chunkIds);
+              const figures=(related ? [related] : direct).map(f=>({
                 source:"图 "+f.number+" "+f.title+" · PDF 第 "+f.page+" 页",
                 text:"图题："+f.title+"。扫描图可辨认的文字（OCR）："+f.labels,
-                sourceSha:book.sourceSha,pdf:[f.page,f.page],figureY:f.y,score:null
+                sourceSha:book.sourceSha,pdf:[f.page,f.page],figureY:f.y,score:null,
+                thumbnail:graph && /^[a-f0-9]{64}\.webp$/.test(f.thumbnail) ? book.graphRoot+f.thumbnail : null
               }));
               if(figures.length){
                 // A figure label gains meaning from the explanation on its own page.
                 const localText=[];
-                for(const f of figures){
-                  const page=f.pdf[0];
-                  const nearby=book.chunks.filter(k=>k.pdf && k.pdf[0]<=page && page<=k.pdf[1]);
+                const linkedToRetrieved=related && chunkIds.some(id=>related.referencedBy.includes(id)||related.samePage.includes(id));
+                const needsText=related && !linkedToRetrieved;
+                for(const f of needsText ? [related] : direct){
+                  const page=f.page;
+                  const nearby=book.chunks.filter(k=>(k.pdf && k.pdf[0]<=page && page<=k.pdf[1]) || f.referencedBy?.includes(k.id));
                   const [best]=BookSearch.selectEvidence(nearby,null,q,qv,false,1);
                   if(best)localText.push(sourceFor(best));
                 }
                 const seen=new Set();
-                sources=[...figures,...localText,...sources].filter(item=>{
+                const ordered=needsText ? [...localText,...figures,...sources]
+                  : related ? [...sources,...figures] : [...figures,...localText,...sources];
+                sources=ordered.filter(item=>{
                   if(seen.has(item.text))return false;
                   seen.add(item.text);return true;
-                }).slice(0,3);
+                }).slice(0,related ? 4 : 3);
                 evidence=sources.map((s,i)=>"资料"+(i+1)+"（"+s.source+"）："+s.text).join("\n");
                 calculationGrounded=Boolean(calculation && calculation.grounded(evidence));
               }
@@ -1193,13 +1209,6 @@
       function loadPages(){
         if(!card.open)return;
         card.removeEventListener('toggle',loadPages);
-        if(Number.isInteger(source.figureY)){
-          const crop=document.createElement('img');
-          crop.alt='教材插图局部';crop.style.cssText='max-height:52vh;max-width:100%';
-          crop.addEventListener('error',()=>crop.remove(),{once:true});
-          crop.src='/api/book-figure/'+source.sourceSha+'/'+start+'-'+source.figureY+'.png';
-          card.append(crop);
-        }
         for(let page=start;page<=end;page++){
           const label='教材原页 · PDF 第 '+page+' 页';
           const link=document.createElement('a');
@@ -1236,7 +1245,23 @@
         (usedRag?'<span class="text-[9px] px-1 py-0.5 rounded bg-green-50 text-green-600 mr-1">RAG</span>':'<span class="text-[9px] px-1 mr-1 text-gray-500">模型直答</span>')+'<span class="whitespace-pre-line">'+escHtml(t)+'</span>'+
         srcHtml+'<div class="mt-1.5 pt-1.5 border-t border-gray-200"><button onclick="speakAnswer(this)" data-answer="'+escAttr(t)+'" class="text-[#165DFF] text-[9px]"><i class="fas fa-volume-up mr-1"></i>播报</button></div></div>';
       const citations=d.querySelector('details');
-      if(citations)for(const source of sources)citations.append(citationCard(source));
+      if(citations)for(const source of sources){
+        citations.append(citationCard(source));
+        if(!Number.isInteger(source.figureY) || !source.pdf || !/^[a-f0-9]{64}$/.test(source.sourceSha))continue;
+        const figure=document.createElement('figure');
+        figure.style.cssText='margin:.65rem 0;max-width:34rem';
+        const link=document.createElement('a');
+        link.href='/api/book-page/'+source.sourceSha+'/'+source.pdf[0]+'.png';
+        link.target='_blank';link.rel='noopener';
+        const img=document.createElement('img');
+        img.alt=source.source;img.loading='lazy';
+        img.style.cssText='display:block;width:auto;max-width:100%;max-height:28vh;border:1px solid #ddd;border-radius:4px';
+        img.addEventListener('error',()=>img.remove(),{once:true});
+        img.src=source.thumbnail || '/api/book-figure/'+source.sourceSha+'/'+source.pdf[0]+'-'+source.figureY+'.png';
+        const label=document.createElement('span');
+        label.textContent=source.source+' · 查看原页';label.className='text-xs text-[#165DFF]';
+        link.append(img,label);figure.append(link);citations.before(figure);
+      }
       chatBox.appendChild(d);chatBox.scrollTop=chatBox.scrollHeight;
     }
     function speakAnswer(btn){
