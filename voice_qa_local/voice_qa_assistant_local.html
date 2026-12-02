@@ -526,10 +526,11 @@
                 BookSearch.selectEvidence(combinedBook.chunks,combinedBook.index,query,await encode(query),true,20));
             }
             calculationGrounded=Boolean(calculation && calculation.grounded(ranked.map(({k})=>k.text).join("\n")));
-            sources=ranked.map(({k,score})=>({
+            const sourceFor=({k,score})=>({
               source:k.source,score,text:k.text,
               ...(book && book.chunks[k.id]===k && k.pdf ? {pdf:k.pdf,sourceSha:book.sourceSha} : {})
-            }));
+            });
+            sources=ranked.map(sourceFor);
             evidence=ranked.map((r,i)=>"资料"+(i+1)+"（"+r.k.source+"）："+r.k.text).join("\n");
             if(combinedBook && book && Figures.wantsFigure(q)){
               if(!book.figures){
@@ -542,7 +543,19 @@
                 sourceSha:book.sourceSha,pdf:[f.page,f.page],figureY:f.y,score:null
               }));
               if(figures.length){
-                sources=[...figures,...sources].slice(0,3);
+                // A figure label gains meaning from the explanation on its own page.
+                const localText=[];
+                for(const f of figures){
+                  const page=f.pdf[0];
+                  const nearby=book.chunks.filter(k=>k.pdf && k.pdf[0]<=page && page<=k.pdf[1]);
+                  const [best]=BookSearch.selectEvidence(nearby,null,q,qv,false,1);
+                  if(best)localText.push(sourceFor(best));
+                }
+                const seen=new Set();
+                sources=[...figures,...localText,...sources].filter(item=>{
+                  if(seen.has(item.text))return false;
+                  seen.add(item.text);return true;
+                }).slice(0,3);
                 evidence=sources.map((s,i)=>"资料"+(i+1)+"（"+s.source+"）："+s.text).join("\n");
                 calculationGrounded=Boolean(calculation && calculation.grounded(evidence));
               }
