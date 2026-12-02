@@ -214,6 +214,7 @@
   <!-- ============ Worker：真实模型推理 + RAG 检索 ============ -->
   <script type="module" id="engine-src">
     import * as BookSearch from "./book-search.mjs";
+    import * as Figures from "./book-figures.mjs";
     import * as BookQuery from "./book-query.mjs";
     import * as NativeChat from "./native-chat.mjs";
     import * as Study from "./study-answer.mjs";
@@ -530,6 +531,22 @@
               ...(book && book.chunks[k.id]===k && k.pdf ? {pdf:k.pdf,sourceSha:book.sourceSha} : {})
             }));
             evidence=ranked.map((r,i)=>"资料"+(i+1)+"（"+r.k.source+"）："+r.k.text).join("\n");
+            if(combinedBook && book && Figures.wantsFigure(q)){
+              if(!book.figures){
+                const res=await fetch("./api/book-figures/"+book.sourceSha+".json").catch(()=>null);
+                if(res?.ok)book.figures=await res.json().catch(()=>null);
+              }
+              const figures=Figures.findFigures(book.figures||[],q).map(f=>({
+                source:"图 "+f.number+" "+f.title+" · PDF 第 "+f.page+" 页",
+                text:"图题："+f.title+"。扫描图可辨认的文字（OCR）："+f.labels,
+                sourceSha:book.sourceSha,pdf:[f.page,f.page],figureY:f.y,score:null
+              }));
+              if(figures.length){
+                sources=[...figures,...sources].slice(0,3);
+                evidence=sources.map((s,i)=>"资料"+(i+1)+"（"+s.source+"）："+s.text).join("\n");
+                calculationGrounded=Boolean(calculation && calculation.grounded(evidence));
+              }
+            }
             system=native && (study.guide || calculationGrounded || context)
               ? "用简体中文回答。教材给原理，题目给条件，允许据此推导；只有某个子问缺依据时才说明该项不足。先答所问，不复述资料。"
               : "你负责阅读理解。只回答所问，保留原文的数值、单位和条件。用简体中文简答；没有依据就答“资料中未提及”。";
@@ -553,18 +570,27 @@
               visible=clean;
             }
           }
-          if(native && calculationGrounded && calculation.answer){
-            onDelta(calculation.answer);
-            generation={finishReason:"calculated",usage:null};
-          }else if(native){
-            generation=await NativeChat.chat(messages,onDelta);
-          }else{
+          async function generateReply(messages){
+            if(native)return NativeChat.chat(messages,onDelta);
             const tok=llm.tokenizer;
             const prompt=tok.apply_chat_template(messages,{tokenize:false,add_generation_prompt:true,enable_thinking:false});
             const streamer=new HF.TextStreamer(tok,{skip_prompt:true,skip_special_tokens:true,callback_function:onDelta});
             await llm(prompt,{max_new_tokens:80,do_sample:false,repetition_penalty:1.15,streamer,return_full_text:false});
           }
+          if(native && calculationGrounded && calculation.answer){
+            onDelta(calculation.answer);
+            generation={finishReason:"calculated",usage:null};
+          }else{
+            generation=await generateReply(messages);
+          }
           answer=cleanAnswer(answer,generation?.finishReason);
+          if(evidence && Figures.pureMiss(answer)){
+            evidence=""; sources=[]; answer=""; visible="";
+            emit({type:"answer-restart"});
+            generation=await generateReply([{role:"system",content:m.system+" 现在只按通用知识答复。实时天气、本机状态、私有资料实值和未看到的具体图表都不能猜；缺少数据就说明需要什么才能确认。"},
+              {role:"user",content:anchor+q}]);
+            answer=cleanAnswer(answer,generation?.finishReason);
+          }
           if(native && !context) studyAnchor=q.length<=260 ? q : "";
           if(!answer) answer="（模型未返回有效内容，请换个说法重试）";
           emit({type:"answer",text:answer,sources,usedRag:!!evidence,generation}); return;
@@ -750,6 +776,11 @@
       }
       if(m.type==='kb-cleared'){updateKBStat();return;}
       if(m.type==='transcript'){onTranscript(m);return;}
+      if(m.type==='answer-restart'){
+        window._streamRaw='';
+        const bubble=$('streamBubble');if(bubble)bubble.textContent='';
+        return;
+      }
       if(m.type==='answer-delta'){onAnswerDelta(m.text);return;}
       if(m.type==='answer'){onAnswer(m.text,m.sources,m.usedRag);return;}
       if(m.type==='error'){
@@ -1149,6 +1180,13 @@
       function loadPages(){
         if(!card.open)return;
         card.removeEventListener('toggle',loadPages);
+        if(Number.isInteger(source.figureY)){
+          const crop=document.createElement('img');
+          crop.alt='教材插图局部';crop.style.cssText='max-height:52vh;max-width:100%';
+          crop.addEventListener('error',()=>crop.remove(),{once:true});
+          crop.src='/api/book-figure/'+source.sourceSha+'/'+start+'-'+source.figureY+'.png';
+          card.append(crop);
+        }
         for(let page=start;page<=end;page++){
           const label='教材原页 · PDF 第 '+page+' 页';
           const link=document.createElement('a');
@@ -1182,7 +1220,7 @@
         srcHtml='<details class="mt-1.5 pt-1.5 border-t border-gray-200"><summary class="text-[9px] text-[#165DFF] cursor-pointer"><i class="fas fa-quote-left mr-1"></i>RAG 引用来源（'+sources.length+' 条）</summary></details>';
       }
       d.innerHTML='<div class="bg-gray-100 text-gray-800 text-[13px] leading-relaxed rounded-lg rounded-bl-sm px-3 py-2.5 max-w-[88%]">'+
-        (usedRag?'<span class="text-[9px] px-1 py-0.5 rounded bg-green-50 text-green-600 mr-1">RAG</span>':'')+'<span class="whitespace-pre-line">'+escHtml(t)+'</span>'+
+        (usedRag?'<span class="text-[9px] px-1 py-0.5 rounded bg-green-50 text-green-600 mr-1">RAG</span>':'<span class="text-[9px] px-1 mr-1 text-gray-500">模型直答</span>')+'<span class="whitespace-pre-line">'+escHtml(t)+'</span>'+
         srcHtml+'<div class="mt-1.5 pt-1.5 border-t border-gray-200"><button onclick="speakAnswer(this)" data-answer="'+escAttr(t)+'" class="text-[#165DFF] text-[9px]"><i class="fas fa-volume-up mr-1"></i>播报</button></div></div>';
       const citations=d.querySelector('details');
       if(citations)for(const source of sources)citations.append(citationCard(source));

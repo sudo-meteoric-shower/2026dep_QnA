@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 from urllib.request import ProxyHandler, build_opener
 
+from book_figures import catalogue, cropped_png
 from native_llm import NativeLLM
 
 class LocalServer(http.server.ThreadingHTTPServer):
@@ -52,6 +53,26 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/api/llm/status" and self.server.native:
             self.send_json(200, self.server.native.status())
+            return
+        figures = re.fullmatch(r"/api/book-figures/([a-f0-9]{64})\.json", self.path)
+        crop = re.fullmatch(r"/api/book-figure/([a-f0-9]{64})/([1-9][0-9]{0,3})-([0-9]{1,5})\.png", self.path)
+        private = APP.parent / "reproduction_check" / "private"
+        if figures:
+            self.send_json(200, catalogue(private, figures[1]))
+            return
+        if crop:
+            try:
+                data = cropped_png(private, crop[1], int(crop[2]), int(crop[3]))
+            except (ImportError, OSError):
+                data = None
+            if data is None:
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
             return
         super().do_GET()
 
