@@ -64,3 +64,11 @@ test('过程提问选取阶段与参与方证据，普通定义保持原有检�
   assert.ok(studyPlan('TCP 建立连接要经历哪些阶段？').lookups.some(row=>row.match('客户方发出 SYN，服务方用 SYN 和 ACK 确认。')));
   assert.ok(studyPlan('选择重传协议如何运行？').lookups.some(row=>row.match('选择重传的接收方将帧暂存缓冲区。')));
 });
+
+test('双窗口根据题设区分零值和大小关系，地址解析区分查找方向',()=>{
+  const small=studyPlan('拥塞窗口很大，接收窗口很小，哪个限制发送？');
+  const zero=studyPlan('接收窗口为 0，拥塞窗口很大，可以发送吗？');
+  assert.notEqual(small.lookups[0].query,zero.lookups[0].query);
+  assert.ok(studyPlan('已知 IPv4 地址，怎样查找目标硬件地址？').lookups.length);
+  assert.equal(studyPlan('已知 MAC 地址，怎样查询 IP 地址？').lookups.length,0);
+});
