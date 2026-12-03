@@ -47,8 +47,21 @@ export function relatedFigure(graph, question, chunkIds) {
   const normalized=question.normalize("NFKC").toLowerCase();
   const terms=new Map(graph.concepts.filter(c=>c.match.some(f=>f(normalized))).map(c=>[c.term,c.weight]));
   if(!terms.size)return null;
+  // For two named subjects, shared words such as “窗口” cannot support both sides.
+  let comparisonSides=[];
+  const comparison=normalized.match(/^(.+?)(?:和|与|跟)(.+?)(?:有何|有什么|有哪些|的)?(?:区别|差异|异同|不同)/u);
+  if(comparison){
+    const sides=comparison.slice(1).map(part=>{
+      // A protocol prefix may qualify both subjects, e.g. “TCP 的接收窗口和拥塞窗口”.
+      const subject=part.trim().replace(/^[a-z][a-z0-9/-]*\s*(?:的\s*|\s+)(?=[\p{Script=Han}])/u,"");
+      return graph.concepts.filter(c=>c.match.some(f=>f(subject))).map(c=>c.term);
+    });
+    comparisonSides=sides.map((side,i)=>side.filter(t=>!sides[1-i].includes(t)));
+    if(comparisonSides.some(side=>!side.length))return null;
+  }
   const matches=[];
   for(const figure of graph.figures){
+    if(comparisonSides.some(side=>!side.some(t=>figure.concepts.includes(t))))continue;
     const cited=chunkIds.findIndex(id=>figure.referencedBy.includes(id));
     const onPage=chunkIds.findIndex(id=>figure.samePage.includes(id));
     const linked=cited>=0 || onPage>=0;

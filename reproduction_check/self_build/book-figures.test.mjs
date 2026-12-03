@@ -29,5 +29,10 @@ test('图谱校验索引版本，区分正文引用、概念反查和同页巧�
   assert.equal(relatedFigure(graph,'我今天使用 TCP 吗？',[70]),null);
   assert.equal(relatedFigure(graph,'图99.99中的 TCP 接收窗口？',[71]),null);
   assert.equal(relatedFigure(graph,'TCP 接收窗口？',[]),null);
-  assert.equal(relatedFigure(graph,'TCP 接收窗口和拥塞窗口有什么不同？',[1]),null);
+  for(const q of ['TCP 接收窗口和拥塞窗口有什么不同？','TCP 的接收窗口与拥塞窗口有何区别？','拥塞窗口与接收窗口的区别？']){
+    assert.equal(relatedFigure(graph,q,[81]),null);
+  }
+  const both={...congestion,number:'pair',concepts:['接收窗口','拥塞窗口']};
+  const paired=prepareFigureGraph({...data,figures:[...data.figures,both]},meta);
+  assert.equal(relatedFigure(paired,'接收窗口与拥塞窗口有何区别？',[81]),both);
 });

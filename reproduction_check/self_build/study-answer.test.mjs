@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cleanStudyAnswer,followUpContext,studyPlan,supplementEvidence} from '../../voice_qa_local/study-answer.mjs';
+import {cleanStudyAnswer,followUpContext,mechanismGuidance,studyPlan,supplementEvidence} from '../../voice_qa_local/study-answer.mjs';
 
 test('地址、掩码、小数、等式与步骤不按英文句点去重',()=>{
   const raw='网络：192.168.10.64；广播：192.168.10.127；范围：192.168.10.65–192.168.10.126。\n1. 掩码：255.255.255.192。\n2. 时延：1.2 ms + 10 ms = 11.2 ms。\n3. 逐项核验。\n4. 完成。';
@@ -55,4 +55,12 @@ test('校验直接机制证据而非相似习题，并限制最后最多三条',
   const prior=[exercise,row('题目原先检到的文章'),row('第三条原证据')];
   assert.deepEqual(await supplementEvidence(prior,plan.lookups,async()=>[exercise,tmp,direct]),[direct,...prior.slice(0,2)]);
   assert.deepEqual(await supplementEvidence(prior,plan.lookups,async()=>[exercise,tmp]),prior);
+});
+
+test('过程提问选取阶段与参与方证据，普通定义保持原有检索',()=>{
+  assert.ok(mechanismGuidance('TCP 拥塞窗口怎样调整？'));
+  assert.equal(mechanismGuidance('TCP 是什么？'),'');
+  assert.equal(studyPlan('TCP 是什么？').lookups.length,0);
+  assert.ok(studyPlan('TCP 建立连接要经历哪些阶段？').lookups.some(row=>row.match('客户方发出 SYN，服务方用 SYN 和 ACK 确认。')));
+  assert.ok(studyPlan('选择重传协议如何运行？').lookups.some(row=>row.match('选择重传的接收方将帧暂存缓冲区。')));
 });

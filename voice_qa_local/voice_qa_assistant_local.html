@@ -585,7 +585,8 @@
           const isThink=String(activeModel.llm).indexOf("qwen3")>=0 && !native;
           const checked=calculationGrounded && calculation.hint ? "\n按本题输入核验出的值："+calculation.hint : "";
           const task=evidence ? evidence+"\n\n问题："+q+"\n"+ragInstruction(q)+checked : q+"\n请用简体中文简明回答。";
-          const guide=evidence && study?.guide ? "\n"+study.guide : "";
+          const guidance=evidence && native && (study.guide || Study.mechanismGuidance(q));
+          const guide=guidance ? "\n"+guidance : "";
           const anchor=context ? "上一问（仅用于识别指代；条件和数字以当前问题为准）："+context+"\n" : "";
           const userContent=anchor+task+guide+(isThink ? "\n/no_think" : "");
           const messages=[{role:"system",content:system},{role:"user",content:userContent}];

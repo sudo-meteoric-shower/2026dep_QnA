@@ -42,6 +42,12 @@ export function followUpContext(question, previous) {
   return reference.test(q) || elliptical.test(q) || (next && sharesTopic(next.stage,previous)) ? previous : "";
 }
 
+export function mechanismGuidance(question) {
+  const process = /(?:如何|怎么|怎样)(?:调整|调节|变化|工作|运行|运作|完成|建立|协作|配合)|(?:工作原理|工作过程|运行机制|经历哪些阶段)/u;
+  if (!process.test(question)) return "";
+  return "只输出一个短段落，共不超过三句，写完即停。按顺序概括通常的步骤、切换条件和触发异常时的处理；每阶段只写一个动作。只答基本过程。同一段只讲基本算法的触发条件，省略特定版本的扩展处理，不举例、不列数列、不再重复解释。";
+}
+
 const scopeDns=/(?:DNS|域名解析)/i;
 const cacheDns=/TTL|缓存|旧(?:地址|记录)|新地址/i;
 
@@ -50,12 +56,22 @@ export function studyPlan(question, context="") {
   const q=question.normalize("NFKC");
   const topic=context ? `${context}\n${q}` : q;
   const next=nextStepParts(q);
+  if (mechanismGuidance(q) && /TCP/i.test(q) && /三次握手|建立连接|连接建立|建连/u.test(q)) {
+    return {guide:"用三句按先后顺序说明正常建连时每次由谁发送、携带什么标志。资料未提到的细节省略。",lookups:[
+      lookup("TCP 连接建立 三次握手 SYN 标志 客户方 服务方 确认 初始顺序号",/SYN/i,/ACK/i,/客户方|服务方/),
+      lookup("客户方最后 确认 ACK 段 服务方 收到 建立连接",/ACK/i,/最后|这个确认/)]};
+  }
+  if (mechanismGuidance(q) && /选择重传/u.test(q)) {
+    return {guide:"按发送方与接收方分别写一句，明确谁重发、谁暂存、何时按序交付。不要复述示例中的帧号。",lookups:[
+      lookup("选择重传 接收方 缓冲区 暂存 未按正确顺序接收 帧",/选择重传/,/接收方/,/缓冲区/),
+      lookup("选择重传 反向确认 要求发送方 重新传送 出错帧",/选择重传/,/反向确认|重新传送/)]};
+  }
   if (next && /子网(?:地址|掩码)|网络(?:地址|号)|网段/u.test(topic)) {
     return {guide:"从已经得到网络地址这一步继续，不重算、不抄样例。若用途未确定，用两句话分开：判断目的地址是否本网时把本接口的掩码分别和本机、目的 IP 按位与，再比较网络号；地址规划时从主机位求广播地址和可用范围。只讲证据支持的用途。",
       lookups:[lookup("IP 子网广播地址 主机部分全 1 可供主机使用的地址 网络地址 按位与",/广播地址/,/主机.{0,9}全\s*1/,/可供主机使用|可用主机/),
         lookup("IP 子网 网络号 直接连接 链路 缺省路由器 转发",/直接连接|直接相连/,/路由器|转发/)]};
   }
-  if (scopeDns.test(topic) && cacheDns.test(topic) && (/\d+\s*秒|刚改|保证|还剩|旧\s*(?:IP|记录|地址)|当前.*多少/i.test(q) || context)) {
+  if (scopeDns.test(topic) && cacheDns.test(topic) && (/\d+\s*秒|刚改|保证|还剩|旧\s*(?:IP|记录|地址)|当前.*多少|TTL.{0,8}(?:作用|意义|用途)/i.test(q) || context)) {
     const partial=/当前.*多少|当前.*几条|没有给/u.test(q);
     return {guide:partial ? "分开说明缓存原理和无法从教材得知的实时值；不猜具体数量。" :
       "用一小段、最多三句：先答现象或结论，再分清到期前可用旧缓存、到期后需等新查询（不是主动推送）。不分标题，不重复或换算秒数。",
@@ -67,7 +83,8 @@ export function studyPlan(question, context="") {
       lookups:[lookup("TCP 报文段 确认号 确认是累加的 下一个期望接收的字节",/确认/,/期望接收的字节|之前的数据已可靠收到/)]};
   }
   if (/接收(?:方)?窗口/u.test(q) && /拥塞窗口|网络.*拥塞/u.test(q)) {
-    return {guide:"最多三句。零窗口先讲能否继续发新应用数据及接收缓冲的原因；拥塞窗口再讲网络侧限制。只讨论正常发新数据，不展开探测报文。",
+    const comparison=/区别|不同|异同|差异/u.test(q) && !/为\s*[零0]|为\s*1|等于/u.test(q);
+    return {guide:comparison ? "分别说明每种窗口由谁维护，反映谁的限制，以及两者如何共同约束发送。不要假设题目给了某个窗口数值。" : "最多三句。零窗口先讲能否继续发新应用数据及接收缓冲的原因；拥塞窗口再讲网络侧限制。只讨论正常发新数据，不展开探测报文。",
       lookups:[lookup("TCP 接收窗口大小可以为 0 没有空闲的缓冲区 发送实体",/接收窗口/,/没有空闲的缓冲区|窗口为\s*[0零].{0,16}继续发送/),
         lookup("TCP 拥塞窗口 发送 速率 拥塞控制",/拥塞窗口/,/发送窗口|限制|减小|增加/)]};
   }
