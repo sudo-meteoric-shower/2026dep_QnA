@@ -72,3 +72,14 @@ test('双窗口根据题设区分零值和大小关系，地址解析区分查�
   assert.ok(studyPlan('已知 IPv4 地址，怎样查找目标硬件地址？').lookups.length);
   assert.equal(studyPlan('已知 MAC 地址，怎样查询 IP 地址？').lookups.length,0);
 });
+
+test('建连之后的步骤追问继承握手主题，并区分显式换题',()=>{
+  const parent='TCP 的三次握手是怎么完成的？';
+  for(const q of ['为什么需要最后一次的确认？前两次已经说明了什么','第三个报文是谁发给谁的？']){
+    assert.equal(followUpContext(q,parent),parent);
+    assert.equal(studyPlan(q,parent).lookups.length,2);
+    assert.equal(followUpContext(q,'IP 如何转发？'),'');
+  }
+  assert.equal(followUpContext('TLS 握手的最后一次确认是什么？',parent),'');
+  assert.equal(followUpContext('为什么订单需要最后一次确认？',parent),'');
+});

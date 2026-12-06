@@ -33,13 +33,20 @@ function sharesTopic(stage, previous) {
   });
 }
 
+const handshakeTopic=text=>/三次握手|TCP.{0,12}(?:建连|建立连接|连接建立)/iu.test(text);
+function handshakeStep(text) {
+  if (/两军|拜占庭|四次挥手|连接释放|断开连接|DNS|DHCP|TLS|HTTP|付款|订单/iu.test(text)) return false;
+  const step=/(?:最后|前[两二2]|第[一二三123])(?:一)?(?:次|步|个|条|轮)/u;
+  return step.test(text) && /确认|握手|报文|ACK|SYN/iu.test(text);
+}
+
 export function followUpContext(question, previous) {
   const q=String(question).trim();
   if (!previous || previous.length>260 || q.length>170) return "";
   const reference=/上一(?:题|问|轮)|刚才(?:的|那个|说的)|前面(?:的|那个|说的)|上面那个/u;
   const elliptical=/^(?:那(?:么|如果|要是|换成|改成)?|如果|要是|所以).{0,16}(?:它|这个|那个|这种|还剩|同样|换成|改成)/u;
   const next=nextStepParts(q);
-  return reference.test(q) || elliptical.test(q) || (next && sharesTopic(next.stage,previous)) ? previous : "";
+  return (handshakeTopic(previous) && handshakeStep(q)) || reference.test(q) || elliptical.test(q) || (next && sharesTopic(next.stage,previous)) ? previous : "";
 }
 
 export function mechanismGuidance(question) {
@@ -56,6 +63,13 @@ export function studyPlan(question, context="") {
   const q=question.normalize("NFKC");
   const topic=context ? `${context}\n${q}` : q;
   const next=nextStepParts(q);
+  if (handshakeTopic(topic) && handshakeStep(q)) {
+    const reason=/为什么|为何|何必|作用|说明|必要|省略|还需要/u.test(q);
+    return {guide:reason ? "直接从第一步开始，只写三句，不另写总括句。分别以客户端、服务端、客户端为主语说明每步报文。ACK 只能让接收它的一方知道哪次发送已被收到，不能防止丢包。区分发出自己的初始序号与收到对方对它的确认。解释第三步的必要性时，只说明服务端需要哪份回执；不要把第二步写成双方均已得到回执。不要推测序号数值。" :
+      "只答问到的那个报文，由谁发送、谁接收、是什么标志。用一句话。没有问确认号数值或其他阶段就不要附加。",
+      lookups:[lookup("TCP 连接建立 客户方首先发送 服务方选择初始顺序号 SYN 和 ACK 确认号 确认对方的初始顺序号",/客户方首先/,/服务方/,/确认对方的初始顺序号/),
+        lookup("最后客户方发送 确认对方的初始顺序号 服务方在收到这个确认之后 连接建立",/最后客户方/,/服务方在收到这个确认/)]};
+  }
   if (mechanismGuidance(q) && /TCP/i.test(q) && /三次握手|建立连接|连接建立|建连/u.test(q)) {
     return {guide:"用三句按先后顺序说明正常建连时每次由谁发送、携带什么标志。资料未提到的细节省略。",lookups:[
       lookup("TCP 连接建立 三次握手 SYN 标志 客户方 服务方 确认 初始顺序号",/SYN/i,/ACK/i,/客户方|服务方/),
