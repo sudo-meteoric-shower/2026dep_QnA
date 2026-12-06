@@ -192,6 +192,10 @@
             <button onclick="speakAnswer(null)" class="btn bg-purple-600 text-white px-3 py-2 rounded-lg text-[11px] shrink-0" title="播报最新回答"><i class="fas fa-volume-up"></i></button>
             <button onclick="resetAll()" class="btn bg-gray-100 text-gray-600 px-3 py-2 rounded-lg text-[11px] shrink-0" title="清空对话"><i class="fas fa-eraser"></i></button>
           </div>
+          <div class="mt-1.5 text-xs">
+            <button type="button" id="sampleToggle" class="text-blue-700 underline">保存接下来 6 条测试录音</button>
+            <span id="sampleStatus" aria-live="polite"></span>
+          </div>
           <div id="voiceDraft" hidden class="mt-1.5 text-[10px] text-gray-600" aria-live="polite">
             <span id="voiceDraftHint"></span>
             <button type="button" id="useVoiceDraft" onclick="usePendingVoiceDraft()" hidden>采用语音转写</button>
@@ -944,6 +948,67 @@
     let recording=false, openingMic=false, recordingEpoch=0;
     let audioCtx=null, mediaStream=null, srcNode=null, procNode=null, gainNode=null, silentNode=null;
     let pcmChunks=[], recTimer=null, waveTimer=null, peakLevel=0;
+    const sampleQuestions=[
+      ['TCP-IP','TCP 和 IP 各自负责什么？'],
+      ['DNS-TTL','DNS 缓存里的 TTL 有什么作用？'],
+      ['subnet','知道子网掩码以后，怎么求广播地址？'],
+      ['ARP-MAC','ARP 怎样查到下一跳的 MAC 地址？'],
+      ['congestion','接收窗口和拥塞窗口有什么区别？'],
+      ['control','为什么发送方要等待接收方的确认？']
+    ];
+    let sampleDir=null, sampleIndex=0, sampleBusy=false;
+    const sampleButton=$('sampleToggle'), sampleStatus=$('sampleStatus');
+    const sampleStartLabel=sampleButton.textContent;
+    function nextSamplePrompt(){
+      return '请读第 '+(sampleIndex+1)+' 题：'+sampleQuestions[sampleIndex][1];
+    }
+    sampleButton.onclick=async()=>{
+      if(sampleBusy || recording || openingMic)return;
+      if(sampleDir){
+        sampleDir=null;sampleStatus.textContent='已停止保存。';sampleButton.textContent=sampleStartLabel;return;
+      }
+      if(!window.showDirectoryPicker){sampleStatus.textContent='请在本机 Edge 或 Chrome 的 localhost 页面选择保存目录。';return;}
+      sampleBusy=true;sampleButton.disabled=true;
+      try{
+        const root=await window.showDirectoryPicker({mode:'readwrite',id:'voice-test-recordings'});
+        const dir=await root.getDirectoryHandle('ASR-'+crypto.randomUUID(),{create:true});
+        sampleDir=dir;sampleIndex=0;sampleButton.textContent='停止保存测试录音';
+        sampleStatus.textContent='已选 '+root.name+' / '+dir.name+'。'+nextSamplePrompt();
+      }catch(e){sampleStatus.textContent=e.name==='AbortError'?'已取消选择。':'无法打开目录：'+e.message;}
+      finally{sampleBusy=false;sampleButton.disabled=false;}
+    };
+    // Encode synchronously before the ASR path modifies or transfers the PCM.
+    function sampleWav(pcm,rate){
+      const buffer=new ArrayBuffer(44+2*pcm.length), view=new DataView(buffer);
+      const label=(offset,text)=>{for(let i=0;i<text.length;i++)view.setUint8(offset+i,text.charCodeAt(i));};
+      label(0,'RIFF');view.setUint32(4,buffer.byteLength-8,true);label(8,'WAVE');label(12,'fmt ');
+      view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);
+      view.setUint32(24,rate,true);view.setUint32(28,rate*2,true);
+      view.setUint16(32,2,true);view.setUint16(34,16,true);
+      label(36,'data');view.setUint32(40,pcm.length*2,true);
+      for(let i=0;i<pcm.length;i++){
+        const v=Math.min(1,Math.max(-1,pcm[i]));
+        view.setInt16(44+i*2,Math.round(v*(v<0?32768:32767)),true);
+      }
+      return buffer;
+    }
+    async function saveTestSample(raw,rate){
+      if(!sampleDir)return;
+      sampleBusy=true;sampleButton.disabled=true;
+      try{
+        const wav=sampleWav(raw,rate);
+        const name=String(sampleIndex+1).padStart(2,'0')+'-'+sampleQuestions[sampleIndex][0]+'.wav';
+        const file=await sampleDir.getFileHandle(name,{create:true});
+        const writable=await file.createWritable();
+        await writable.write(wav);await writable.close();
+        sampleIndex++;
+        if(sampleIndex===sampleQuestions.length){
+          sampleDir=null;sampleButton.textContent=sampleStartLabel;
+          sampleStatus.textContent='6 条 WAV 已保存，已停止保存。';
+        }else sampleStatus.textContent='已保存 '+name+'。'+nextSamplePrompt();
+      }catch(e){sampleStatus.textContent='保存失败：'+e.message+'。'+nextSamplePrompt();}
+      finally{sampleBusy=false;sampleButton.disabled=false;}
+    }
     function updateMicButton(){
       const button=$('micBtn');
       button.classList.toggle('recording',recording);
@@ -1007,7 +1072,7 @@
     }
     async function toggleRecording(){
       if(recording){stopRecording();return;}
-      if(openingMic || activeTranscript!==null) return;
+      if(openingMic || sampleBusy || activeTranscript!==null) return;
       if(state.asr!=='ready'){alert('请先加载语音识别模型');return;}
       if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){alert('当前浏览器不支持麦克风采集，请在 localhost 或 HTTPS 下使用');return;}
       openingMic=true;
@@ -1091,8 +1156,10 @@
       let total=0;pcmChunks.forEach(c=>total+=c.length);
       const raw=new Float32Array(total);let off=0;
       pcmChunks.forEach(c=>{raw.set(c,off);off+=c.length;});
+      const capturedRate=audioCtx.sampleRate;
       pcmChunks=[];cleanupAudio();
       if(total<1600){setStatus('录音太短','bg-amber-50 text-amber-600');alert('录音时间太短，请多说几个字');return;}
+      void saveTestSample(raw,capturedRate);
       const pcm=prepareRecording(raw);
       if(!pcm){setStatus('未检测到声音','bg-amber-50 text-amber-600');alert('未检测到声音，请靠近麦克风并确认已允许权限');return;}
       pipe(1,'done');pipe(2,'active');setStatus('语音识别中…','bg-blue-50 text-[#165DFF]');
