@@ -854,7 +854,7 @@
 
     function updateKBStat(){const n=(state.bookCount||0)+Object.values(state.files).reduce((a,b)=>a+b.chunks,0);$('kbStat').innerHTML='<i class="fas fa-book text-[#165DFF] mr-1"></i>知识库 '+n+' 块';}
     if(new URLSearchParams(location.search).get("backend")==="vulkan"){
-      $('wakePanel').hidden=false;
+      $('wakePanel').hidden=new URLSearchParams(location.search).get("wake")!=="1";
       $('asrModel').prepend(new Option("Fun-ASR-Nano（本机 CPU）","fun"));
       $('asrModel').value="fun";
       $('llmModel').replaceChildren(new Option("Qwen3.5-4B（Vulkan）","qwen35_4b"));
