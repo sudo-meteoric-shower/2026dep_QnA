@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>教材原页</title>
+<style>
+  * {box-sizing:border-box}
+  body {margin:0;background:#eef0f3;color:#18233a;font:15px/1.5 system-ui,sans-serif}
+  header {position:sticky;top:0;z-index:1;background:white;border-bottom:1px solid #d4dae3;padding:.55rem 1rem}
+  nav {max-width:70rem;margin:auto;display:flex;align-items:center;justify-content:center;gap:.5rem;flex-wrap:wrap}
+  button {font:inherit;background:white;border:1px solid #bfc9d9;border-radius:.4rem;color:#164caa;padding:.3rem .7rem;cursor:pointer}
+  button:disabled {color:#757b86;border-color:#ddd;cursor:default}
+  #position {font-variant-numeric:tabular-nums}
+  #scan {display:block;max-width:100%;height:auto;margin:.7rem auto;background:white;cursor:zoom-in}
+  #scan.full {max-width:none;cursor:zoom-out}
+  #scan[hidden] {display:none}
+  #error {text-align:center}
+</style>
+<header><nav aria-label="教材翻页">
+  <button id="prev" disabled>上一页</button><span id="position" aria-live="polite"></span><button id="next" disabled>下一页</button>
+  <button id="origin" disabled>回到引用页</button>
+</nav></header>
+<main><p id="error" role="status" hidden></p><img id="scan" hidden alt="教材扫描原页"></main>
+<script type="module">
+const get=id=>document.getElementById(id);
+const params=new URLSearchParams(location.search);
+const book=params.get('book');
+const pageNumber=value=>/^[1-9]\d{0,3}$/.test(value)?Number(value):0;
+const citation=pageNumber(params.get('cite'));
+const page=params.has('page')?pageNumber(params.get('page')):citation;
+const imagePath=n=>'/api/book-page/'+book+'/'+n+'.png';
+function showError(text){get('error').textContent=text;get('error').hidden=false;}
+function enable(id,n){
+  const button=get(id);button.disabled=false;
+  button.onclick=()=>{const url=new URL(location.href);url.searchParams.set('page',String(n));location.assign(url.href);};
+}
+async function openPage(){
+  if(!/^[a-f0-9]{64}$/.test(book)||!page||!citation){showError('教材页链接无效。');return;}
+  const scan=get('scan');
+  get('position').textContent='PDF 第 '+page+' 页';
+  scan.alt='教材扫描原页，PDF 第 '+page+' 页';
+  scan.onload=()=>{scan.hidden=false;};
+  scan.onerror=()=>showError('这页的扫描图未找到。');
+  scan.onclick=()=>scan.classList.toggle('full');
+  scan.src=imagePath(page);
+  if(page!==citation)enable('origin',citation);
+  let manifest;
+  try{
+    const response=await fetch('./book-index/manifest.json',{cache:'no-cache'});
+    if(response.ok)manifest=await response.json();
+  }catch{}
+  if(manifest?.sourceSha===book && Number.isInteger(manifest.pageCount) && manifest.pageCount>0){
+    const count=manifest.pageCount;
+    get('position').textContent='PDF 第 '+page+' / '+count+' 页';
+    document.title=manifest.book+' · 第 '+page+' 页';
+    if(page>1 && page<=count)enable('prev',page-1);
+    if(page<count)enable('next',page+1);
+  }else{
+    // Citations may outlive the active index. Check adjacent scans from the cited book.
+    await Promise.all([['prev',page-1],['next',page+1]].map(async ([id,n])=>{
+      if(n<1||n>9999)return;
+      try{if((await fetch(imagePath(n),{method:'HEAD'})).ok)enable(id,n);}catch{}
+    }));
+  }
+}
+openPage();
+</script>
+</html>

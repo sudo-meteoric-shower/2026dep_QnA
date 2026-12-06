@@ -1271,6 +1271,9 @@
       setStatus('待机','bg-green-50 text-green-600');
     }
     function addUser(t){$('emptyHint')&&$('emptyHint').remove();const d=document.createElement('div');d.className='flex justify-end';d.innerHTML='<div class="bg-[#165DFF] text-white text-[13px] leading-relaxed rounded-lg rounded-br-sm px-3 py-2.5 max-w-[85%]"><i class="fas fa-user mr-1 opacity-70"></i>'+escHtml(t)+'</div>';chatBox.appendChild(d);chatBox.scrollTop=chatBox.scrollHeight;}
+    function originalPageLink(digest,page){
+      return './book-page.html?book='+encodeURIComponent(digest)+'&cite='+page;
+    }
     function citationCard(source){
       const card=document.createElement('details');
       card.className='mt-1 bg-white rounded px-2 py-1';
@@ -1296,7 +1299,7 @@
           const label='教材原页 · PDF 第 '+page+' 页';
           const link=document.createElement('a');
           link.className='block mt-2 text-xs text-[#165DFF]';
-          link.href='/api/book-page/'+source.sourceSha+'/'+page+'.png';
+          link.href=originalPageLink(source.sourceSha,page);
           link.target='_blank';
           link.rel='noopener';
           link.textContent=label+'（打开大图）';
@@ -1309,7 +1312,7 @@
             note.textContent=label+'图像未找到，可核对上方完整摘录。';
             link.replaceWith(note);
           },{once:true});
-          scan.src=link.href;
+          scan.src='/api/book-page/'+source.sourceSha+'/'+page+'.png';
           link.append(scan);
           card.append(link);
         }
@@ -1334,7 +1337,7 @@
         const figure=document.createElement('figure');
         figure.style.cssText='margin:.65rem 0;max-width:34rem';
         const link=document.createElement('a');
-        link.href='/api/book-page/'+source.sourceSha+'/'+source.pdf[0]+'.png';
+        link.href=originalPageLink(source.sourceSha,source.pdf[0]);
         link.target='_blank';link.rel='noopener';
         const img=document.createElement('img');
         img.alt=source.source;img.loading='lazy';
