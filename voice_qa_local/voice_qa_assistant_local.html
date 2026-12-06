@@ -1047,7 +1047,7 @@
         if(epoch!==wakeEpoch)return;
         wake=wakeListener({microphone:openMicrophone,
           blocked:()=>recording||openingMic||activeTranscript!==null||generating||!!revision||!!$('questionInput').value.trim()||
-            state.asr!=='ready'||state.llm!=='ready'||window.speechSynthesis?.speaking||window.speechSynthesis?.pending,
+            state.asr!=='ready'||state.llm!=='ready'||!!speechRequest||!!speechAudio||window.speechSynthesis?.speaking||window.speechSynthesis?.pending,
           notice:t=>{$('wakeHint').textContent=t;},onError:fail,
           question:raw=>{
             const pcm=prepareRecording(raw);if(!pcm)return;
@@ -1348,15 +1348,84 @@
       }
       chatBox.appendChild(d);chatBox.scrollTop=chatBox.scrollHeight;
     }
-    function speakAnswer(btn){
-      const t=btn?btn.getAttribute('data-answer'):currentAnswer;if(!t){alert('暂无答案');return;}
-      if(!('speechSynthesis' in window)){alert('浏览器不支持语音合成');return;}
-      window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='zh-CN';u.rate=1;
-      const vs=window.speechSynthesis.getVoices().filter(v=>v.localService);
-      const v=vs.find(v=>/^zh[-_]CN/i.test(v.lang))||vs.find(v=>/^zh/i.test(v.lang));
-      if(!v){setStatus('未找到本地中文语音','bg-amber-50 text-amber-600');return;}
-      u.voice=v;
-      window.speechSynthesis.speak(u);
+    const speech=window.speechSynthesis;
+    let speechTurn=0, speechAudio=null, speechRequest=null;
+    speech?.getVoices();
+
+    function chineseVoice(){
+      const voices=speech?.getVoices().filter(v=>v.localService)||[];
+      return voices.find(v=>/^zh[-_]CN\b/i.test(v.lang))||voices.find(v=>/^zh(?:[-_]|$)/i.test(v.lang));
+    }
+
+    function waitForChineseVoice(){
+      const voice=chineseVoice();
+      if(voice||!speech)return Promise.resolve(voice);
+      return new Promise(resolve=>{
+        const finish=()=>{
+          clearTimeout(timer);
+          speech.removeEventListener('voiceschanged',onChange);
+          resolve(chineseVoice());
+        };
+        const onChange=()=>{if(chineseVoice())finish();};
+        const timer=setTimeout(finish,800);
+        speech.addEventListener('voiceschanged',onChange);
+      });
+    }
+
+    async function speakAnswer(btn){
+      const text=btn?btn.getAttribute('data-answer'):currentAnswer;
+      if(!text){alert('暂无答案');return;}
+      const turn=++speechTurn;
+      speech?.cancel();
+      speechRequest?.abort();
+      speechAudio?.release();
+      const voice=await waitForChineseVoice();
+      if(turn!==speechTurn)return;
+      if(voice){
+        const utterance=new SpeechSynthesisUtterance(text);
+        utterance.lang=voice.lang;utterance.voice=voice;utterance.rate=1;
+        utterance.onerror=e=>{
+          if(turn===speechTurn&&!['canceled','interrupted'].includes(e.error))playWindowsVoice(text,turn);
+        };
+        speech.speak(utterance);
+      }else{
+        await playWindowsVoice(text,turn);
+      }
+    }
+
+    async function playWindowsVoice(text,turn){
+      const request=new AbortController();
+      speechRequest=request;
+      try{
+        const response=await fetch('/api/tts/synthesize',{
+          method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({text}),signal:request.signal
+        });
+        if(!response.ok){
+          const failure=await response.json().catch(()=>null);
+          throw new Error(failure?.error||'本地语音服务不可用，请重新启动问答服务。');
+        }
+        const wave=await response.blob();
+        if(turn!==speechTurn)return;
+        const url=URL.createObjectURL(wave);
+        const audio=new Audio(url);
+        const playback={release(){
+          audio.pause();
+          URL.revokeObjectURL(url);
+          if(speechAudio===playback)speechAudio=null;
+        }};
+        speechAudio=playback;
+        audio.onended=playback.release;
+        audio.onerror=()=>{
+          playback.release();
+          if(turn===speechTurn)setStatus('本地语音播放失败','bg-amber-50 text-amber-600');
+        };
+        try{await audio.play();}catch(e){playback.release();throw e;}
+      }catch(e){
+        if(turn===speechTurn&&e.name!=='AbortError')setStatus(escHtml(e.message),'bg-amber-50 text-amber-600');
+      }finally{
+        if(speechRequest===request)speechRequest=null;
+      }
     }
     function escHtml(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
     function escAttr(s){return String(s).replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}

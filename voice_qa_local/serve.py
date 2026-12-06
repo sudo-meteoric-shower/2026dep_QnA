@@ -19,6 +19,7 @@ from urllib.request import ProxyHandler, build_opener
 from book_figures import catalogue, cropped_png
 from native_llm import NativeLLM
 from native_asr import NativeASR
+from native_tts import synthesize_wav
 
 class LocalServer(http.server.ThreadingHTTPServer):
     allow_reuse_address = os.name != "nt"
@@ -81,7 +82,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self):
-        if not self.server.native or self.path not in ("/api/llm/load", "/api/llm/chat", "/api/asr/load", "/api/asr/transcribe", "/api/wake/load", "/api/wake/detect"):
+        if self.path != "/api/tts/synthesize" and (
+                not self.server.native or self.path not in (
+                    "/api/llm/load", "/api/llm/chat", "/api/asr/load", "/api/asr/transcribe",
+                    "/api/wake/load", "/api/wake/detect",
+                )):
             self.send_json(404, {"error": "本地接口不可用。"})
             return
         host = f"127.0.0.1:{self.server.server_address[1]}"
@@ -112,6 +117,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             if not 0 < length <= 32768:
                 raise ValueError("请求长度超出允许范围。")
             body = json.loads(self.rfile.read(length))
+            if self.path == "/api/tts/synthesize":
+                wave = synthesize_wav(body.get("text") if isinstance(body, dict) else None)
+                self.send_response(200)
+                self.send_header("Content-Type", "audio/wav")
+                self.send_header("Content-Length", str(len(wave)))
+                self.end_headers()
+                self.wfile.write(wave)
+                return
             if self.path.endswith("/load"):
                 model = self.server.native
                 if self.path == "/api/asr/load":
