@@ -208,7 +208,7 @@
               <div class="wave-bar idle"></div><div class="wave-bar idle"></div><div class="wave-bar idle"></div><div class="wave-bar idle"></div><div class="wave-bar idle"></div><div class="wave-bar idle"></div>
             </div>
             <p class="text-[9px] text-gray-400" id="micHint">点击录音，再次点击结束（≤20s）</p>
-            <p class="text-[9px] text-gray-400"><i class="fas fa-shield-alt mr-1"></i>文件与音频全程本地处理，不上传服务器</p>
+            <p class="text-[9px] text-gray-400"><i class="fas fa-shield-alt mr-1"></i>文件与音频仅在本机处理</p>
           </div>
         </div>
       </section>
@@ -231,6 +231,7 @@
     const nativeMode = new URLSearchParams(location.search).get("backend") === "vulkan";
     const MODEL_CATALOG={
       asr:{
+        fun:{label:"Fun-ASR-Nano",size:"CPU int8",native:true},
         tiny:{local:"whisper-tiny",label:"Whisper-tiny",
               file:"onnx/encoder_model_quantized.onnx",
               hiFile:"onnx/encoder_model.onnx",size:"40MB",
@@ -268,10 +269,10 @@
       }
     };
     // 当前选中的模型 key（由界面下拉框驱动）
-    const activeModel={asr:"base",llm:nativeMode?"qwen35_4b":"qwen3_17b",emb:"small"};
+    const activeModel={asr:nativeMode?"fun":"base",llm:nativeMode?"qwen35_4b":"qwen3_17b",emb:"small"};
     // MODEL_FILES 始终指向当前选中的模型定义，供 fullUrl / check-local / load 使用
     const MODEL_FILES={
-      asr:MODEL_CATALOG.asr.base,
+      asr:MODEL_CATALOG.asr[activeModel.asr],
       llm:MODEL_CATALOG.llm[activeModel.llm],
       emb:MODEL_CATALOG.emb.small
     };
@@ -280,6 +281,13 @@
     let precision="fast";
     const preferGpu = new URLSearchParams(location.search).get("backend") !== "wasm";
     // 两个 Qwen3 模型都有适合 GPU 的 q4f16 权重。ASR 与向量检索继续使用 WASM。
+    async function nativeSpeech(action,pcm){
+      const response=await fetch("./api/asr/"+action,{method:"POST",
+        headers:{"Content-Type":pcm?"application/octet-stream":"application/json"},body:pcm||"{}"});
+      const result=await response.json().catch(()=>({}));
+      if(!response.ok) throw new Error(result.error||"本机语音服务不可用，请重启 3.5 GPU 启动器。");
+      return result;
+    }
     function gpuModel(model) {
       return preferGpu && model === MODEL_FILES.llm && Boolean(model.hiFile);
     }
@@ -440,7 +448,7 @@
           }
           const urls = {};
           for (const [key, model] of Object.entries(MODEL_FILES)) {
-            urls[key] = model.native ? "./api/llm/status" : LOCAL_BASE + model.local + "/" + selectedFile(model);
+            urls[key] = model.native ? "./api/"+key+"/status" : LOCAL_BASE + model.local + "/" + selectedFile(model);
           }
           emit({type:"configured",urls,llmBackend:MODEL_FILES.llm.native?"Vulkan · Q4_K_M":gpuModel(MODEL_FILES.llm)?"WebGPU · q4f16":"WASM"});
           return;
@@ -449,7 +457,7 @@
           const result={};
           for (const [key, model] of Object.entries(MODEL_FILES)) {
             if(model.native){
-              result[key]=await NativeChat.status();
+              result[key]=key==="asr" ? await fetch("./api/asr/status").then(r=>r.ok?r.json():{ok:false,label:model.label}).catch(()=>({ok:false,label:model.label})) : await NativeChat.status();
               continue;
             }
             const files = ["config.json", "tokenizer.json", "tokenizer_config.json",
@@ -470,6 +478,11 @@
           if(type==="load-asr"){
             pendingModel="asr";
             const model=MODEL_FILES.asr;
+            if(model.native){
+              const info=await nativeSpeech("load");
+              asr={dispose(){}};
+              emit({type:"asr-ready",...info});return;
+            }
             asr=await loadLocal("automatic-speech-recognition",model,high?model.dtHigh:model.dtFast);
           }else if(type==="load-llm"){
             pendingModel="llm";
@@ -506,7 +519,7 @@
 
         if(type==="transcribe"){
           if(!asr) throw new Error("语音识别模型未加载");
-          const out=await asr(m.pcm,{language:"chinese",task:"transcribe"});
+          const out=MODEL_FILES.asr.native ? await nativeSpeech("transcribe",m.pcm) : await asr(m.pcm,{language:"chinese",task:"transcribe"});
           const text=cleanSpeechTranscript(out.text);
           emit({type:"transcript",id:m.id,text,suggestions:speechTermSuggestions(text)}); return;
         }
@@ -837,6 +850,8 @@
 
     function updateKBStat(){const n=(state.bookCount||0)+Object.values(state.files).reduce((a,b)=>a+b.chunks,0);$('kbStat').innerHTML='<i class="fas fa-book text-[#165DFF] mr-1"></i>知识库 '+n+' 块';}
     if(new URLSearchParams(location.search).get("backend")==="vulkan"){
+      $('asrModel').prepend(new Option("Fun-ASR-Nano（本机 CPU）","fun"));
+      $('asrModel').value="fun";
       $('llmModel').replaceChildren(new Option("Qwen3.5-4B（Vulkan）","qwen35_4b"));
     }
     function configure(){

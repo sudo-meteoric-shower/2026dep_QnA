@@ -2,7 +2,9 @@
 
 ## 3.5 GPU 启动
 
-双击 `启动3.5 GPU.bat`，打开本机独立 Edge 窗口。地址为 `http://127.0.0.1:8001/voice_qa_assistant_local.html?backend=vulkan&mic=array`。点击「全部加载」，等待 Qwen3.5-4B、Whisper 和 BGE 就绪再提问。网页把问题和检索结果交给本机进程，经 Vulkan 使用独立显卡生成文字。关闭本地服务时可按 Ctrl+C。原 WebGPU 和 WASM 的入口在下文。
+双击 `启动3.5 GPU.bat`，打开本机独立 Edge 窗口。地址为 `http://127.0.0.1:8001/voice_qa_assistant_local.html?backend=vulkan&mic=array`。点击「全部加载」，等待 Qwen3.5-4B、Fun-ASR-Nano 和 BGE 就绪再提问。网页把问题和检索结果交给本机进程，经 Vulkan 使用独立显卡生成文字。关闭本地服务时可按 Ctrl+C。原 WebGPU 和 WASM 的入口在下文。
+
+语音识别默认使用本机 Fun-ASR-Nano int8（CPU 4 线程）。在识别下拉框仍可选择 Whisper-base。移机时安装 Node.js，在仓库的 `reproduction_check/private/listen03/` 目录安装 `sherpa-onnx-node@2.0.3`，并将本机同目录的 `sherpa-onnx-funasr-nano-int8-2025-12-30/` 权重及分词器一并复制过去。识别完成后可先修改草稿，再提交问答。
 
 换电脑时先准备本地 BGE、Whisper 和教材索引，再准备以下文件。Vulkan 运行器只需解压，GPU 驱动需要能识别独显。
 
@@ -21,7 +23,7 @@ GGUF 的 SHA-256 为 `00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69
 
 1. 本分支页面自动选中 Whisper-base、Qwen3-1.7B 和 bge-small-zh-v1.5。点击「全部加载」或各卡片的「加载」。顶部自检检查当前配置的本地文件，卡片「已就绪」表示推理管线已加载。
 2. 上传有可提取正文的 PDF、Word（DOCX）、Excel（XLSX/XLS）或 TXT，可多选。BGE 将 360 字符、重叠 60 字符的原文窗口编码为单位向量。改变向量模型或精度后请重新上传资料建索引。
-3. BAT 打开的页面会在点击录音时优先选择麦克风阵列，阵列不可用时使用系统默认输入。直接访问普通网址会优先请求系统默认输入。录音按钮旁显示实际设备名。输入问题，或点击麦克风开始录音，再次点击停止。录音使用 16 kHz 单声道 PCM，裁剪静音后做音量归一化，最长 20 秒。点击红色停止按钮后会立即关闭麦克风，再进入「语音识别中…」；此时不再录音。Whisper 的转写先经 [OpenCC-JS](vendor/opencc-js/NOTICE.md) 本地转成简体，显示为可编辑草稿；已有输入不会被覆盖。候选术语需主动点击才替换，回车或点击发送才提交给检索。打字输入不经过语音清洗。默认仍为 Whisper-base；[同音频模型对照](../reproduction_check/self_build/专业术语语音识别对照.md)记录了 small 的收益和耗时。
+3. BAT 打开的页面会在点击录音时优先选择麦克风阵列，阵列不可用时使用系统默认输入。直接访问普通网址会优先请求系统默认输入。录音按钮旁显示实际设备名。输入问题，或点击麦克风开始录音，再次点击停止。录音使用 16 kHz 单声道 PCM，裁剪静音后做音量归一化，最长 20 秒。点击红色停止按钮后会立即关闭麦克风，再进入「语音识别中…」；此时不再录音。Whisper 的转写先经 [OpenCC-JS](vendor/opencc-js/NOTICE.md) 本地转成简体，显示为可编辑草稿；已有输入不会被覆盖。候选术语需主动点击才替换，回车或点击发送才提交给检索。打字输入不经过语音清洗。纯浏览器入口默认使用 Whisper-base；[同音频模型对照](../reproduction_check/self_build/专业术语语音识别对照.md)记录了 small 的收益和耗时。
 4. 启用知识库时，取相似度最高的三个片段作为依据。Qwen 使用自身分词器和对话模板，逐段显示简体中文回答；最终清理重复、思考标记和套话，展示引用。语音按钮调用浏览器本地中文语音。清空对话保留本次建好的索引，关闭页面会释放索引。
 5. 语音识别可选 Whisper tiny/base/small，问答可选 Qwen3-0.6B、Qwen2.5-1.5B、Qwen3-1.7B，向量可选 BGE small/base。两个 Qwen3 在 WebGPU 上均使用 q4f16。Qwen2.5 使用 CPU WASM q8。快速档的 Whisper 和 BGE 均用 q8，高精度档的 Whisper 使用 fp32 编码器及 q8 解码器，BGE 使用 q4。档位名称沿用课堂提示词，实际答案质量须用题目验证。
 

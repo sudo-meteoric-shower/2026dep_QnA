@@ -18,6 +18,7 @@ from urllib.request import ProxyHandler, build_opener
 
 from book_figures import catalogue, cropped_png
 from native_llm import NativeLLM
+from native_asr import NativeASR
 
 class LocalServer(http.server.ThreadingHTTPServer):
     allow_reuse_address = os.name != "nt"
@@ -51,6 +52,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
+        if self.path == "/api/asr/status" and getattr(self.server, "asr", None):
+            self.send_json(200, self.server.asr.status())
+            return
         if self.path == "/api/llm/status" and self.server.native:
             self.send_json(200, self.server.native.status())
             return
@@ -77,12 +81,27 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self):
-        if not self.server.native or self.path not in ("/api/llm/load", "/api/llm/chat"):
+        if not self.server.native or self.path not in ("/api/llm/load", "/api/llm/chat", "/api/asr/load", "/api/asr/transcribe"):
             self.send_json(404, {"error": "本地接口不可用。"})
             return
         host = f"127.0.0.1:{self.server.server_address[1]}"
         if self.headers.get("Host") != host or self.headers.get("Origin") != "http://" + host:
             self.send_json(403, {"error": "此接口仅供本机问答页面调用。"})
+            return
+        if self.path == "/api/asr/transcribe":
+            if self.headers.get_content_type() != "application/octet-stream":
+                self.send_json(415, {"error": "需要单声道 Float32 PCM。"})
+                return
+            try:
+                n = int(self.headers.get("Content-Length", "0"))
+                if not 0 < n <= 4 * 16000 * 22 or n % 4:
+                    raise ValueError("语音录音长度无效。")
+                audio = self.rfile.read(n)
+                if len(audio) != n:
+                    raise ValueError("语音数据不完整。")
+                self.send_json(200, self.server.asr.transcribe(audio))
+            except (ValueError, OSError, RuntimeError) as error:
+                self.send_json(400 if isinstance(error, ValueError) else 503, {"error": str(error)})
             return
         if self.headers.get_content_type() != "application/json":
             self.send_json(415, {"error": "需要 JSON 请求。"})
@@ -93,7 +112,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 raise ValueError("请求长度超出允许范围。")
             body = json.loads(self.rfile.read(length))
             if self.path.endswith("/load"):
-                self.send_json(200, self.server.native.load())
+                self.send_json(200, (self.server.asr if self.path == "/api/asr/load" else self.server.native).load())
                 return
             messages = body.get("messages") if isinstance(body, dict) else None
             if (not isinstance(messages, list) or len(messages) != 2 or
@@ -173,6 +192,7 @@ def run(open_gpu, prefer_mic_array=False, native_gpu=False):
             return
         raise
     server.native = NativeLLM(APP.parent) if native_gpu else None
+    server.asr = NativeASR(APP.parent) if native_gpu else None
     with server:
         if open_gpu:
             open_gpu_window(window_url)
@@ -183,6 +203,8 @@ def run(open_gpu, prefer_mic_array=False, native_gpu=False):
         except KeyboardInterrupt:
             pass
         finally:
+            if server.asr:
+                server.asr.close()
             if server.native:
                 server.native.close()
 
