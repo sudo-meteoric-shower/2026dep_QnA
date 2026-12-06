@@ -224,7 +224,7 @@
     import * as Study from "./study-answer.mjs";
     import {calculationFor} from "./study-calc.mjs";
     import {cleanSpeechTranscript} from "./speech-transcript.mjs";
-    import {speechTermSuggestions} from "./speech-terms.mjs";
+    import {speechTermSuggestions,joinSpelledTerms} from "./speech-terms.mjs";
     let studyAnchor="";
     const emit = msg => window.dispatchEvent(new CustomEvent("engine-msg", {detail:msg}));
     let HF;
@@ -527,7 +527,7 @@
         if(type==="reset-context"){ studyAnchor=""; return; }
         if(type==="generate"){
           if(!llm) throw new Error("问答模型未加载");
-          const q=String(m.question||"").trim();
+          const q=joinSpelledTerms(String(m.question||"").trim());
           const native=MODEL_FILES.llm.native;
           const context=native ? Study.followUpContext(q,studyAnchor) : "";
           const retrievalText=context ? q+"\n相关主题："+context : q;

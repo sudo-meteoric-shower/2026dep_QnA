@@ -1,9 +1,11 @@
 import {Converter} from './vendor/opencc-js/t2cn.mjs';
 
+import {joinSpelledTerms} from './speech-terms.mjs';
+
 const toSimplified = Converter({from:'twp',to:'cn'});
 
 export function cleanSpeechTranscript(text) {
-  let s=toSimplified(String(text ?? '').trim());
+  let s=joinSpelledTerms(toSimplified(String(text ?? '').trim()));
   s=s.replace(/<\|\d+(?:\.\d+)?\|>/g,'').replace(/\[\d{2}:\d{2}(:\d{2})?\->\d{2}:\d{2}(:\d{2})?\]/g,'');
   s=s.replace(/(谢谢观看|感谢观看|字幕由.*?提供|请不吝点赞|订阅.*?频道|转载请注明|(?:https?:\/\/|www\.)[^\s，。！？；、]+)/gi,'');
   if (/^[\s（(【\[]*字幕(?:\s*[:：]\s*字幕)+[\s）)】\]。.!！…]*$/u.test(s)) return '';

@@ -1,8 +1,17 @@
-// Suggestions only: this never changes what ASR produced or what the user sends.
+// Spelled terms are joined only on an exact vocabulary match. Other suggestions require confirmation.
 import {networkTerms} from './book-query.mjs';
 
 const known=new Set([...networkTerms.map(([code])=>code.toUpperCase()),
   'IPP','HTTP','HTTPS','HTTP2','HTTP3','RFC','IPV4','IPV6','RTP','ICMP','IGMP','MAC','MTU','CSMA','CD','CA','FCS','ACK','SACK','SYN','FIN','OSI','PPP','NDP','NTP','TLS','SSH','SNMPV3','WIFI','SSID','WLAN','LAN','WAN','TCPIP','SCTP','QUIC','FC','FCP','ISCSI','USB','FDDI','LLC','NIC','TCPV4','TCPV6']);
+// Match a whole run of isolated letters; never take a known substring of an unknown run.
+const spelled=/(?<![A-Za-z0-9_Ａ-Ｚａ-ｚ０-９])[A-Za-zＡ-Ｚａ-ｚ](?:[\t\p{Zs}]+[A-Za-zＡ-Ｚａ-ｚ])+(?![A-Za-z0-9_Ａ-Ｚａ-ｚ０-９])/gu;
+export function joinSpelledTerms(text) {
+  return text.replace(spelled,run=>{
+    const code=run.normalize("NFKC").replace(/\s+/gu,"").toUpperCase();
+    return known.has(code)?code:run;
+  });
+}
+
 const acronyms=/[A-Za-z][A-Za-z0-9]+(?:[./_-][A-Za-z0-9]+)*/gu;
 const nearby=new Map([
   ['TCP',/运输层|传输层|字节流|报文段|累计确认|可靠传输|握手/u],
