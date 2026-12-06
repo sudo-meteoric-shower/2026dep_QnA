@@ -192,6 +192,10 @@
             <button onclick="speakAnswer(null)" class="btn bg-purple-600 text-white px-3 py-2 rounded-lg text-[11px] shrink-0" title="播报最新回答"><i class="fas fa-volume-up"></i></button>
             <button onclick="resetAll()" class="btn bg-gray-100 text-gray-600 px-3 py-2 rounded-lg text-[11px] shrink-0" title="清空对话"><i class="fas fa-eraser"></i></button>
           </div>
+          <div id="wakePanel" hidden class="mt-1 text-xs">
+            <button type="button" id="wakeBtn" aria-pressed="false" class="text-blue-700 underline" onclick="toggleWake()">开启语音唤醒</button>
+            <span id="wakeHint" role="status"></span>
+          </div>
           <div id="voiceDraft" hidden class="mt-1.5 text-[10px] text-gray-600" aria-live="polite">
             <span id="voiceDraftHint"></span>
             <button type="button" id="useVoiceDraft" onclick="usePendingVoiceDraft()" hidden>采用语音转写</button>
@@ -221,7 +225,7 @@
     import {calculationFor} from "./study-calc.mjs";
     import {cleanSpeechTranscript} from "./speech-transcript.mjs";
     import {speechTermSuggestions,joinSpelledTerms} from "./speech-terms.mjs";
-    let studyAnchor="";
+    let studyAnchor="", previousAnchor="";
     const emit = msg => window.dispatchEvent(new CustomEvent("engine-msg", {detail:msg}));
     let HF;
     const nativeMode = new URLSearchParams(location.search).get("backend") === "vulkan";
@@ -520,11 +524,13 @@
           emit({type:"transcript",id:m.id,text,suggestions:speechTermSuggestions(text)}); return;
         }
 
-        if(type==="reset-context"){ studyAnchor=""; return; }
+        if(type==="reset-context"){ studyAnchor=""; previousAnchor=""; return; }
+        if(type==="restore-context"){studyAnchor=previousAnchor;return;}
         if(type==="generate"){
           if(!llm) throw new Error("问答模型未加载");
           const q=joinSpelledTerms(String(m.question||"").trim());
           const native=MODEL_FILES.llm.native;
+          previousAnchor=studyAnchor;
           const context=native ? Study.followUpContext(q,studyAnchor) : "";
           const retrievalText=context ? q+"\n相关主题："+context : q;
           const study=native && Study.studyPlan(q,context);
@@ -609,7 +615,7 @@
             const clean=answer.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi,"")
               .replace(/<\|[^>]*?\|>|<\/?think>/gi,"").replace(/<[^>]*$/,"").trimStart();
             if(clean.length>visible.length){
-              emit({type:"answer-delta",text:clean.slice(visible.length)});
+              emit({type:"answer-delta",id:m.id,text:clean.slice(visible.length)});
               visible=clean;
             }
           }
@@ -629,14 +635,14 @@
           answer=cleanAnswer(answer,generation?.finishReason);
           if(evidence && Figures.pureMiss(answer)){
             evidence=""; sources=[]; answer=""; visible="";
-            emit({type:"answer-restart"});
+            emit({type:"answer-restart",id:m.id});
             generation=await generateReply([{role:"system",content:m.system+" 现在只按通用知识答复。实时天气、本机状态、私有资料实值和未看到的具体图表都不能猜；缺少数据就说明需要什么才能确认。"},
               {role:"user",content:anchor+q}]);
             answer=cleanAnswer(answer,generation?.finishReason);
           }
           if(native && !context) studyAnchor=q.length<=260 ? q : "";
           if(!answer) answer="（模型未返回有效内容，请换个说法重试）";
-          emit({type:"answer",text:answer,sources,usedRag:!!evidence,generation}); return;
+          emit({type:"answer",id:m.id,text:answer,sources,usedRag:!!evidence,generation}); return;
         }
 
       }catch(err){
@@ -750,6 +756,7 @@
 
     worker.onmessage=(e)=>{
       const m=e.data;
+      if((['answer','answer-delta','answer-restart'].includes(m.type)||(m.type==='error'&&m.stage==='generate')) && m.id!=null && m.id!==turnSerial)return;
       if(m.type==='worker-ready'){ configure(); return; }
       if(m.type==='configured'){
         $('engineText').textContent='问答 '+m.llmBackend;
@@ -827,6 +834,7 @@
       if(m.type==='answer-delta'){onAnswerDelta(m.text);return;}
       if(m.type==='answer'){onAnswer(m.text,m.sources,m.usedRag);return;}
       if(m.type==='error'){
+        if(m.stage==='generate'){generating=false;if(lastTurn?.edit)lastTurn.edit.disabled=false;}
         if(m.stage==='transcribe'){
           if(m.id!==activeTranscript) return;
           activeTranscript=null;
@@ -846,6 +854,7 @@
 
     function updateKBStat(){const n=(state.bookCount||0)+Object.values(state.files).reduce((a,b)=>a+b.chunks,0);$('kbStat').innerHTML='<i class="fas fa-book text-[#165DFF] mr-1"></i>知识库 '+n+' 块';}
     if(new URLSearchParams(location.search).get("backend")==="vulkan"){
+      $('wakePanel').hidden=false;
       $('asrModel').prepend(new Option("Fun-ASR-Nano（本机 CPU）","fun"));
       $('asrModel').value="fun";
       $('llmModel').replaceChildren(new Option("Qwen3.5-4B（Vulkan）","qwen35_4b"));
@@ -1020,9 +1029,40 @@
       }catch{ /* 阵列不可用时继续使用已经取得的系统输入。 */ }
       return stream;
     }
+    let turnSerial=0;
+    let wake=null, wakeEpoch=0, wakeTranscript=null, generating=false, revision=null, lastTurn=null;
+    function disableWake(){
+      ++wakeEpoch;wake?.stop();wake=null;wakeTranscript=null;
+      $('wakeBtn').textContent='开启语音唤醒';$('wakeBtn').setAttribute('aria-pressed','false');$('wakeHint').textContent='';
+    }
+    async function toggleWake(){
+      if($('wakeBtn').getAttribute('aria-pressed')==='true'){disableWake();return;}
+      if(state.asr!=='ready'||state.llm!=='ready'){setStatus('请先加载识别和问答模型','bg-amber-50');return;}
+      if(recording||openingMic||activeTranscript!==null){setStatus('请先结束当前录音','bg-amber-50');return;}
+      const epoch=++wakeEpoch;
+      $('wakeBtn').setAttribute('aria-pressed','true');$('wakeBtn').textContent='关闭语音唤醒';$('wakeHint').textContent='准备中…';
+      const fail=e=>{if(epoch===wakeEpoch){disableWake();$('wakeHint').textContent=e.message;}};
+      try{
+        const {wakeListener}=await import('./wake-listener.mjs');
+        if(epoch!==wakeEpoch)return;
+        wake=wakeListener({microphone:openMicrophone,
+          blocked:()=>recording||openingMic||activeTranscript!==null||generating||!!revision||!!$('questionInput').value.trim()||
+            state.asr!=='ready'||state.llm!=='ready'||window.speechSynthesis?.speaking||window.speechSynthesis?.pending,
+          notice:t=>{$('wakeHint').textContent=t;},onError:fail,
+          question:raw=>{
+            const pcm=prepareRecording(raw);if(!pcm)return;
+            activeTranscript=++recordingEpoch;wakeTranscript=activeTranscript;
+            pipe(1,'done');pipe(2,'active');setStatus('语音识别中…','bg-blue-50');
+            worker.postMessage({type:'transcribe',id:activeTranscript,pcm},[pcm.buffer]);
+          }});
+        await wake.start();
+      }catch(e){fail(e);}
+    }
+    window.addEventListener('pagehide',disableWake);
     async function toggleRecording(){
       if(recording){stopRecording();return;}
-      if(openingMic || activeTranscript!==null) return;
+      if(openingMic || activeTranscript!==null || generating) return;
+      if($('wakeBtn').getAttribute('aria-pressed')==='true')disableWake();
       if(state.asr!=='ready'){alert('请先加载语音识别模型');return;}
       if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){alert('当前浏览器不支持麦克风采集，请在 localhost 或 HTTPS 下使用');return;}
       openingMic=true;
@@ -1154,10 +1194,14 @@
     }
     function onTranscript(draft){
       if(draft.id!==activeTranscript || activeTranscript===null) return;
-      activeTranscript=null;
+      const auto=draft.id===wakeTranscript && !!wake;
+      activeTranscript=null;wakeTranscript=null;
       pipe(2,'done');
       if(!draft.text){setStatus('未识别到内容','bg-amber-50 text-amber-600');return;}
       clearVoiceDraft();
+      if(auto && !generating && !revision && !$('questionInput').value.trim() && state.llm==='ready'){
+        $('questionInput').value=draft.text;sendQuestion(true);return;
+      }
       if(!$('questionInput').value.trim()) showVoiceDraft(draft);
       else {
         pendingVoiceDraft=draft;
@@ -1167,16 +1211,36 @@
       }
       setStatus('语音草稿待确认','bg-blue-50 text-[#165DFF]');
     }
-    function sendQuestion(){
+    function editLastVoice(){
+      if(!lastTurn || generating)return;
+      if(revision){revision=null;$('questionInput').value='';lastTurn.edit.textContent='修改并重问';return;}
+      if($('questionInput').value.trim()){setStatus('请先处理输入框中的草稿','bg-amber-50');return;}
+      lastTurn.edit.textContent='取消修改';
+      revision=lastTurn;$('questionInput').value=lastTurn.q;$('questionInput').focus();
+      setStatus('修改后发送以替换上一轮','bg-blue-50');
+    }
+    function sendQuestion(auto=false){
+      if(generating)return;
       const q=$('questionInput').value.trim();if(!q){alert('请输入问题');return;}
       if(state.llm!=='ready'){alert('请先加载问答模型');return;}
-      $('questionInput').value='';clearVoiceDraft();resetPipe();pipe(1,'done');pipe(2,'done');addUser(q);doGenerate(q);
+      const replacing=revision && revision===lastTurn;
+      if(replacing){
+        lastTurn.user.remove();lastTurn.answer?.remove();worker.postMessage({type:'restore-context'});
+      }
+      lastTurn?.edit?.remove();revision=null;
+      $('questionInput').value='';clearVoiceDraft();resetPipe();pipe(1,'done');pipe(2,'done');addUser(q);
+      lastTurn={q,user:chatBox.lastElementChild,editable:auto===true||replacing};
+      if(lastTurn.editable){
+        const edit=document.createElement('button');edit.type='button';edit.className='ml-2 text-xs text-blue-700 underline';
+        edit.textContent='修改并重问';edit.onclick=editLastVoice;edit.disabled=true;lastTurn.user.append(edit);lastTurn.edit=edit;
+      }
+      generating=true;doGenerate(q);
     }
     function doGenerate(q){
       if($('ragToggle').checked&&state.emb==='ready'&&(state.bookCount||Object.keys(state.files).length))pipe(3,'active');
       pipe(4,'active');setStatus('模型生成中…','bg-blue-50 text-[#165DFF]');
       window._t0=performance.now();window._streamRaw='';
-      configure();worker.postMessage({type:'generate',system:SYSTEM,question:q,useRag:$('ragToggle').checked});
+      configure();worker.postMessage({type:'generate',id:++turnSerial,system:SYSTEM,question:q,useRag:$('ragToggle').checked});
     }
     // 流式增量渲染：首次片段创建"生成中"气泡，后续片段实时追加
     function onAnswerDelta(chunk){
@@ -1200,6 +1264,7 @@
       pipe(3,'done');pipe(4,'done');currentAnswer=text||'（空答案）';
       const sw=$('streamWrap');if(sw)sw.remove(); // 移除流式临时气泡，用清洗后的正式答案替换
       addAnswer(currentAnswer,sources||[],usedRag);
+      generating=false;if(lastTurn){lastTurn.answer=chatBox.lastElementChild;if(lastTurn.edit)lastTurn.edit.disabled=false;}
       $('latencyText').textContent=((performance.now()-window._t0)/1000).toFixed(1)+'s';
       setStatus('待机','bg-green-50 text-green-600');
     }
@@ -1299,6 +1364,7 @@
     function pipe(n,s){const el=$('pipe'+n);el.classList.remove('active','done');if(s)el.classList.add(s);}
     function resetPipe(){for(let i=1;i<=5;i++){const el=$('pipe'+i);if(el){el.classList.remove('active','done');}}}
     function resetAll(){
+      disableWake();turnSerial++;generating=false;revision=null;lastTurn=null;
       worker.postMessage({type:'reset-context'});
       ++recordingEpoch;openingMic=false;recording=false;activeTranscript=null;
       clearVoiceDraft();

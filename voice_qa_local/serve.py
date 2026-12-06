@@ -81,14 +81,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self):
-        if not self.server.native or self.path not in ("/api/llm/load", "/api/llm/chat", "/api/asr/load", "/api/asr/transcribe"):
+        if not self.server.native or self.path not in ("/api/llm/load", "/api/llm/chat", "/api/asr/load", "/api/asr/transcribe", "/api/wake/load", "/api/wake/detect"):
             self.send_json(404, {"error": "本地接口不可用。"})
             return
         host = f"127.0.0.1:{self.server.server_address[1]}"
         if self.headers.get("Host") != host or self.headers.get("Origin") != "http://" + host:
             self.send_json(403, {"error": "此接口仅供本机问答页面调用。"})
             return
-        if self.path == "/api/asr/transcribe":
+        if self.path in ("/api/asr/transcribe", "/api/wake/detect"):
             if self.headers.get_content_type() != "application/octet-stream":
                 self.send_json(415, {"error": "需要单声道 Float32 PCM。"})
                 return
@@ -99,7 +99,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 audio = self.rfile.read(n)
                 if len(audio) != n:
                     raise ValueError("语音数据不完整。")
-                self.send_json(200, self.server.asr.transcribe(audio))
+                recognizer = self.server.wake if self.path == "/api/wake/detect" else self.server.asr
+                self.send_json(200, recognizer.transcribe(audio))
             except (ValueError, OSError, RuntimeError) as error:
                 self.send_json(400 if isinstance(error, ValueError) else 503, {"error": str(error)})
             return
@@ -112,7 +113,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 raise ValueError("请求长度超出允许范围。")
             body = json.loads(self.rfile.read(length))
             if self.path.endswith("/load"):
-                self.send_json(200, (self.server.asr if self.path == "/api/asr/load" else self.server.native).load())
+                model = self.server.native
+                if self.path == "/api/asr/load":
+                    model = self.server.asr
+                elif self.path == "/api/wake/load":
+                    model = self.server.wake
+                self.send_json(200, model.load())
                 return
             messages = body.get("messages") if isinstance(body, dict) else None
             if (not isinstance(messages, list) or len(messages) != 2 or
@@ -193,6 +199,7 @@ def run(open_gpu, prefer_mic_array=False, native_gpu=False):
         raise
     server.native = NativeLLM(APP.parent) if native_gpu else None
     server.asr = NativeASR(APP.parent) if native_gpu else None
+    server.wake = NativeASR(APP.parent, wake=True) if native_gpu else None
     with server:
         if open_gpu:
             open_gpu_window(window_url)
@@ -203,6 +210,8 @@ def run(open_gpu, prefer_mic_array=False, native_gpu=False):
         except KeyboardInterrupt:
             pass
         finally:
+            if server.wake:
+                server.wake.close()
             if server.asr:
                 server.asr.close()
             if server.native:
