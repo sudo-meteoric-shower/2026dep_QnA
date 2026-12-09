@@ -4,7 +4,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>语音问答助手 · RAG 知识库增强版</title>
+  <title>语音问答助手 · 本地学习工作台</title>
+  <meta name="theme-color" content="#ffffff">
   <link rel="icon" href="data:,">
   <!-- 样式库与解析库全部本地化（lib/） -->
   <script src="./lib/tailwind.js"></script>
@@ -20,7 +21,6 @@
 
     .btn-click:active { transform:scale(0.97); }
     .btn:disabled { opacity:0.5; cursor:not-allowed; }
-    .form-input:focus { border-color:#165DFF; box-shadow:0 0 0 2px rgba(22,93,255,0.1); outline:none; }
 
     .mic-btn { transition:all 0.25s ease; }
     .mic-btn.recording { background:#F53F3F !important; box-shadow:0 0 0 8px rgba(245,63,63,0.12),0 6px 18px rgba(245,63,63,0.35); }
@@ -46,173 +46,182 @@
     #dropZone.dragover { border-color:#165DFF; background:rgba(22,93,255,0.05); }
 
     details[open] > summary > .evidence-preview { display:none; }
-    #left-panel { width:100%; }
   </style>
+  <link rel="stylesheet" href="./workspace.css">
 </head>
-<body class="bg-gray-50">
-  <div id="protoWarn" class="hidden bg-amber-50 border-b border-amber-300 text-amber-800 text-[11px] px-3 py-1.5 text-center"></div>
-
-  <div id="app" class="h-screen flex flex-col">
-    <!-- 顶部栏 -->
-    <header class="shrink-0 bg-white border-b border-gray-200 px-4 py-1.5 flex items-center justify-between shadow-sm z-10">
-      <div class="flex items-center gap-2">
-        <div class="w-8 h-8 bg-[#165DFF] rounded-lg flex items-center justify-center text-white text-sm shadow-sm"><i class="fas fa-microphone-alt"></i></div>
-        <h1 class="text-sm font-semibold text-gray-800">语音问答助手 <span class="text-[9px] px-1.5 py-0.5 rounded bg-green-50 text-green-600 align-middle ml-1">RAG 知识库增强</span> <span class="text-[9px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-500 align-middle ml-1" id="verTag">v16</span></h1>
-      </div>
-      <div class="flex items-center gap-4 text-[10px] text-gray-500">
-        <span id="engineText">问答引擎</span>
-        <span id="sourceTag" class="text-[9px] px-1.5 py-0.5 rounded-full bg-green-50 text-green-600 whitespace-nowrap shrink-0">源：本地模型</span>
-        <span id="checkStatus">待自检</span>
-        <span id="kbStat"><i class="fas fa-book text-[#165DFF] mr-1"></i>知识库 0 块</span>
-      </div>
-    </header>
-
-    <!-- 主体工作区 -->
-    <main class="flex-1 min-h-0 w-full max-w-[1280px] mx-auto px-3 py-2 flex flex-col gap-2">
-      <!-- 上排：模型 + 知识库 -->
-      <div class="shrink-0 grid grid-cols-1 lg:grid-cols-2 gap-2">
-        <!-- 模型卡片 -->
-        <section class="bg-white rounded-xl border border-gray-200 shadow-sm p-3 flex flex-col">
-          <div class="flex items-center justify-between mb-2.5">
-            <h2 class="text-xs font-semibold text-gray-800"><i class="fas fa-cubes text-[#165DFF] mr-1.5"></i>模型状态</h2>
-            <div class="flex items-center gap-1">
-              <select id="precisionSelect" onchange="onPrecisionChange()" class="text-[10px] border border-gray-200 rounded px-1.5 py-1 text-gray-700 bg-white outline-none focus:border-[#165DFF]" title="WebGPU 问答使用 q4f16，语音和向量模型按此选择加载">
-                <option value="fast" selected>快速·量化</option>
-                <option value="high">高精度</option>
-              </select>
-              <button onclick="checkLocal()" title="检查 models/ 目录三个模型是否齐全" class="btn text-[10px] text-green-600 hover:bg-green-50 px-1.5 py-1 rounded"><i class="fas fa-hard-drive mr-0.5"></i>自检</button>
+<body class="studio-page">
+  <div id="app">
+    <div id="protoWarn" class="hidden bg-amber-50 border-b border-amber-300 text-amber-800 text-[11px] px-3 py-1.5 text-center"></div>
+    <div class="workspace-shell">
+      <aside id="workspaceHistory" class="studio-navigation" aria-labelledby="historyHeading" tabindex="-1">
+        <div class="studio-brand">
+          <span class="studio-brand-mark" aria-hidden="true"><i class="fa-solid fa-wave-square"></i></span>
+          <div class="studio-brand-label">
+            <h1>语音问答助手</h1>
+            <p id="verTag">扩展版 · 8021</p>
+          </div>
+          <a class="studio-back-to-chat studio-icon-button" href="#workspaceChat" aria-label="关闭历史记录，返回对话" title="返回对话"><i class="fa-solid fa-xmark" aria-hidden="true"></i></a>
+        </div>
+        <button id="newConversation" type="button" class="studio-new-chat"><i class="fa-regular fa-comment-dots" aria-hidden="true"></i> 开启新对话</button>
+        <h2 id="historyHeading" class="studio-history-heading">对话历史</h2>
+        <div id="conversationList" class="studio-list"></div>
+        <p id="historyStatus" class="studio-status" aria-live="polite"></p>
+        <footer class="studio-sidebar-footer">
+          <div id="profilePanel" class="studio-profile" aria-label="本地档案"></div>
+        </footer>
+      </aside>
+      <main class="studio-center" id="workspaceChat" tabindex="-1">
+        <header class="studio-topbar">
+          <div class="studio-session">
+            <a class="studio-mobile-history studio-icon-button" href="#workspaceHistory" aria-label="打开对话历史" title="对话历史"><i class="fa-solid fa-bars" aria-hidden="true"></i></a>
+            <div class="studio-session-copy">
+              <h2 id="conversationHeading">新对话</h2>
+              <div class="studio-local"><span id="sourceTag">源：本地模型</span></div>
             </div>
           </div>
-          <div class="grid grid-cols-3 gap-2">
-            <div class="rounded-lg border border-gray-100 bg-gray-50/60 p-2 flex flex-col items-center gap-1.5">
-              <div class="flex items-center gap-1"><i class="fas fa-ear-listen text-[#165DFF] text-xs"></i><span class="text-[10px] font-medium text-gray-700 truncate">语音识别</span></div>
-              <select id="asrModel" onchange="onModelChange('asr')" title="选择语音识别模型" class="w-full text-[9px] border border-gray-200 rounded px-1 py-0.5 text-gray-700 bg-white outline-none focus:border-[#165DFF]">
-                <option value="tiny">Whisper-tiny</option>
-                <option value="base" selected>Whisper-base</option>
-                <option value="small">Whisper-small</option>
-              </select>
-              <span id="asrBadge" class="text-[9px] px-1.5 py-0.5 rounded-full bg-gray-200 text-gray-500">未加载</span>
-              <button id="asrBtn" onclick="loadASR()" class="btn w-full bg-[#165DFF] text-white py-1 rounded text-[10px]">加载</button>
-              <div class="w-full h-1 bg-gray-200 rounded-full overflow-hidden hidden" id="asrProgressWrap"><div id="asrProgress" class="progress-fill h-full bg-[#165DFF]" style="width:0%"></div></div>
-            </div>
-            <div class="rounded-lg border border-gray-100 bg-gray-50/60 p-2 flex flex-col items-center gap-1.5">
-              <div class="flex items-center gap-1"><i class="fas fa-brain text-purple-600 text-xs"></i><span class="text-[10px] font-medium text-gray-700 truncate">问答生成</span></div>
-              <select id="llmModel" onchange="onModelChange('llm')" title="选择问答大模型" class="w-full text-[9px] border border-gray-200 rounded px-1 py-0.5 text-gray-700 bg-white outline-none focus:border-[#165DFF]">
-                <option value="qwen3_06b">Qwen3-0.6B</option>
-                <option value="qwen25_15b">Qwen2.5-1.5B</option>
-                <option value="qwen3_17b" selected>Qwen3-1.7B</option>
-              </select>
-              <span id="llmBadge" class="text-[9px] px-1.5 py-0.5 rounded-full bg-gray-200 text-gray-500">未加载</span>
-              <button id="llmBtn" onclick="loadLLM()" class="btn w-full bg-[#165DFF] text-white py-1 rounded text-[10px]">加载</button>
-              <div class="w-full h-1 bg-gray-200 rounded-full overflow-hidden hidden" id="llmProgressWrap"><div id="llmProgress" class="progress-fill h-full bg-purple-500" style="width:0%"></div></div>
-            </div>
-            <div class="rounded-lg border border-gray-100 bg-gray-50/60 p-2 flex flex-col items-center gap-1.5">
-              <div class="flex items-center gap-1"><i class="fas fa-vector-square text-green-600 text-xs"></i><span class="text-[10px] font-medium text-gray-700 truncate">知识库向量</span></div>
-              <select id="embModel" onchange="onModelChange('emb')" title="选择向量模型" class="w-full text-[9px] border border-gray-200 rounded px-1 py-0.5 text-gray-700 bg-white outline-none focus:border-[#165DFF]">
-                <option value="small" selected>bge-small-zh</option>
-                <option value="base">bge-base-zh</option>
-              </select>
-              <span id="embBadge" class="text-[9px] px-1.5 py-0.5 rounded-full bg-gray-200 text-gray-500">未加载</span>
-              <button id="embBtn" onclick="loadEmb()" class="btn w-full bg-[#165DFF] text-white py-1 rounded text-[10px]">加载</button>
-              <div class="w-full h-1 bg-gray-200 rounded-full overflow-hidden hidden" id="embProgressWrap"><div id="embProgress" class="progress-fill h-full bg-green-500" style="width:0%"></div></div>
-            </div>
-          </div>
-          <div class="mt-2 pt-2 border-t border-gray-100 flex items-center justify-between gap-2">
-            <div class="flex items-center gap-1.5 min-w-0">
-              <p class="text-[9px] text-gray-400 truncate" id="downloadInfo">点击「全部加载」以启用本地模型</p>
-            </div>
-            <button onclick="loadAll()" class="btn bg-gray-800 text-white px-2.5 py-1 rounded text-[10px] whitespace-nowrap shrink-0"><i class="fas fa-download mr-1"></i>全部加载</button>
-          </div>
-          <details class="mt-1.5 group">
-            <summary class="text-[9px] text-gray-400 cursor-pointer select-none hover:text-[#165DFF]"><i class="fas fa-chevron-right mr-1 inline-block transition-transform group-open:rotate-90"></i>本地模型文件路径</summary>
-            <div id="modelUrls" class="mt-1.5 text-[9px] text-gray-500 leading-relaxed space-y-0.5">
-              <div class="flex items-start gap-1"><span class="w-8 flex-shrink-0 text-gray-400">识别</span><a href="./models/whisper-tiny/onnx/encoder_model_quantized.onnx" target="_blank" rel="noopener" class="text-[#165DFF] hover:underline break-all">./models/whisper-tiny/onnx/encoder_model_quantized.onnx</a></div>
-              <div class="flex items-start gap-1"><span class="w-8 flex-shrink-0 text-gray-400">问答</span><a href="./models/Qwen3-0.6B-ONNX/onnx/model_quantized.onnx" target="_blank" rel="noopener" class="text-[#165DFF] hover:underline break-all">./models/Qwen3-0.6B-ONNX/onnx/model_quantized.onnx</a></div>
-              <div class="flex items-start gap-1"><span class="w-8 flex-shrink-0 text-gray-400">向量</span><a href="./models/bge-small-zh-v1.5/onnx/model_quantized.onnx" target="_blank" rel="noopener" class="text-[#165DFF] hover:underline break-all">./models/bge-small-zh-v1.5/onnx/model_quantized.onnx</a></div>
-            </div>
+          <details id="workspaceTools" class="studio-drawer">
+            <summary class="studio-drawer-toggle"><i class="fa-solid fa-sliders" aria-hidden="true"></i><span>教材与模型</span><i class="fa-solid fa-chevron-down studio-caret" aria-hidden="true"></i></summary>
+            <aside class="studio-drawer-panel" aria-label="教材与模型">
+              <section class="studio-model" aria-labelledby="modelHeading">
+                <div class="studio-aside-head">
+                  <h2 id="modelHeading">模型状态</h2>
+                  <div class="flex items-center gap-1">
+                    <select id="precisionSelect" disabled class="studio-model-select" aria-label="模型精度" title="扩展版教材向量固定使用快速量化，以兼容保存的知识库">
+                      <option value="fast" selected>快速·量化</option>
+                      <option value="high">高精度</option>
+                    </select>
+                    <button type="button" onclick="checkLocal()" title="检查 models/ 目录三个模型是否齐全" class="btn studio-tool"><i class="fa-solid fa-hard-drive" aria-hidden="true"></i> 自检</button>
+                  </div>
+                </div>
+                <div class="studio-model-meta">
+                  <span id="engineText">问答引擎</span>
+                  <span id="checkStatus">待自检</span>
+                </div>
+                <div class="studio-model-grid">
+                  <div class="studio-model-card">
+                    <label for="asrModel"><i class="fa-solid fa-ear-listen" aria-hidden="true"></i> 语音识别</label>
+                    <select id="asrModel" onchange="onModelChange('asr')" title="选择语音识别模型" class="studio-model-select">
+                      <option value="tiny">Whisper-tiny</option>
+                      <option value="base" selected>Whisper-base</option>
+                      <option value="small">Whisper-small</option>
+                    </select>
+                    <span id="asrBadge" class="text-[9px] px-1.5 py-0.5 rounded-full bg-gray-200 text-gray-500">未加载</span>
+                    <button id="asrBtn" type="button" onclick="loadASR()" aria-label="加载语音识别模型" class="btn studio-tool">加载</button>
+                    <div class="w-full h-1 bg-gray-200 rounded-full overflow-hidden hidden" id="asrProgressWrap"><div id="asrProgress" class="progress-fill h-full bg-[#165DFF]" style="width:0%"></div></div>
+                  </div>
+                  <div class="studio-model-card">
+                    <label for="llmModel"><i class="fa-solid fa-brain" aria-hidden="true"></i> 问答生成</label>
+                    <select id="llmModel" onchange="onModelChange('llm')" title="选择问答大模型" class="studio-model-select">
+                      <option value="qwen3_06b">Qwen3-0.6B</option>
+                      <option value="qwen25_15b">Qwen2.5-1.5B</option>
+                      <option value="qwen3_17b" selected>Qwen3-1.7B</option>
+                    </select>
+                    <span id="llmBadge" class="text-[9px] px-1.5 py-0.5 rounded-full bg-gray-200 text-gray-500">未加载</span>
+                    <button id="llmBtn" type="button" onclick="loadLLM()" aria-label="加载问答模型" class="btn studio-tool">加载</button>
+                    <div class="w-full h-1 bg-gray-200 rounded-full overflow-hidden hidden" id="llmProgressWrap"><div id="llmProgress" class="progress-fill h-full bg-purple-500" style="width:0%"></div></div>
+                  </div>
+                  <div class="studio-model-card">
+                    <label for="embModel"><i class="fa-solid fa-vector-square" aria-hidden="true"></i> 知识库向量</label>
+                    <select id="embModel" disabled title="持久化教材索引固定使用 BGE-small q8" class="studio-model-select">
+                      <option value="small" selected>bge-small-zh</option>
+                    </select>
+                    <span id="embBadge" class="text-[9px] px-1.5 py-0.5 rounded-full bg-gray-200 text-gray-500">未加载</span>
+                    <button id="embBtn" type="button" onclick="loadEmb()" aria-label="加载知识库向量模型" class="btn studio-tool">加载</button>
+                    <div class="w-full h-1 bg-gray-200 rounded-full overflow-hidden hidden" id="embProgressWrap"><div id="embProgress" class="progress-fill h-full bg-green-500" style="width:0%"></div></div>
+                  </div>
+                </div>
+                <div class="studio-model-meta">
+                  <p id="downloadInfo">点击「全部加载」以启用本地模型</p>
+                  <button type="button" onclick="loadAll()" class="btn studio-tool primary"><i class="fa-solid fa-download" aria-hidden="true"></i> 全部加载</button>
+                </div>
+                <details class="studio-model-paths">
+                  <summary>本地模型文件路径</summary>
+                  <div id="modelUrls" class="mt-1.5 leading-relaxed space-y-0.5">
+                    <div class="flex items-start gap-1"><span class="w-8 flex-shrink-0">识别</span><a href="./models/whisper-tiny/onnx/encoder_model_quantized.onnx" target="_blank" rel="noopener" class="text-[#165DFF] hover:underline break-all">./models/whisper-tiny/onnx/encoder_model_quantized.onnx</a></div>
+                    <div class="flex items-start gap-1"><span class="w-8 flex-shrink-0">问答</span><a href="./models/Qwen3-0.6B-ONNX/onnx/model_quantized.onnx" target="_blank" rel="noopener" class="text-[#165DFF] hover:underline break-all">./models/Qwen3-0.6B-ONNX/onnx/model_quantized.onnx</a></div>
+                    <div class="flex items-start gap-1"><span class="w-8 flex-shrink-0">向量</span><a href="./models/bge-small-zh-v1.5/onnx/model_quantized.onnx" target="_blank" rel="noopener" class="text-[#165DFF] hover:underline break-all">./models/bge-small-zh-v1.5/onnx/model_quantized.onnx</a></div>
+                  </div>
+                </details>
+              </section>
+              <section class="studio-pipeline" aria-label="处理流程">
+                <span class="studio-pipeline-label">处理流程</span>
+                <div class="studio-pipeline-steps">
+                  <div class="pipe-node" id="pipe1"><div class="dot"><i class="fa-solid fa-microphone" aria-hidden="true"></i></div><span>采集</span></div>
+                  <div class="studio-pipeline-link"></div>
+                  <div class="pipe-node" id="pipe2"><div class="dot"><i class="fa-solid fa-align-left" aria-hidden="true"></i></div><span>识别</span></div>
+                  <div class="studio-pipeline-link"></div>
+                  <div class="pipe-node" id="pipe3"><div class="dot"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></div><span>检索</span></div>
+                  <div class="studio-pipeline-link"></div>
+                  <div class="pipe-node" id="pipe4"><div class="dot"><i class="fa-solid fa-brain" aria-hidden="true"></i></div><span>生成</span></div>
+                </div>
+              </section>
+              <section class="studio-library" aria-labelledby="libraryHeading">
+                <div class="studio-aside-head">
+                  <h2 id="libraryHeading">教材库</h2>
+                  <button id="addTextbook" type="button" class="studio-tool primary" disabled><i class="fa-solid fa-plus" aria-hidden="true"></i> 添加教材</button>
+                </div>
+                <p class="studio-note">从教材库选择检索范围。新增教材会在本机建立索引。</p>
+                <button id="dropZone" class="studio-drop" type="button" disabled><strong><i class="fa-solid fa-arrow-up-from-bracket" aria-hidden="true"></i> 选择或拖入教材</strong>PDF / DOCX / TXT · 扫描页可尝试本地 OCR</button>
+                <input type="file" id="fileInput" multiple accept=".pdf,.docx,.txt" hidden>
+                <div class="studio-library-meta">
+                  <p id="bookInfo" class="studio-active">正在读取教材库…</p>
+                  <span id="kbStat">知识库 0 块</span>
+                </div>
+                <div id="libraryList" class="studio-list"></div>
+                <p id="libraryStatus" class="studio-status" aria-live="polite"></p>
+              </section>
+            </aside>
           </details>
+        </header>
+
+        <section class="studio-chat" aria-labelledby="conversationHeading">
+          <div id="chatBox" class="studio-messages">
+            <div id="emptyHint" class="studio-welcome"><span class="studio-welcome-mark" aria-hidden="true"><i class="fa-solid fa-wave-square"></i></span><h2>今天想学什么？</h2><p>输入问题或点击麦克风，也可在「教材与模型」中选择参考教材。</p></div>
+          </div>
+          <div class="studio-composer-wrap">
+            <div class="studio-composer">
+              <input id="questionInput" type="text" aria-label="输入问题" placeholder="给本地学习助手发消息" onkeydown="if(event.key==='Enter'&&!event.isComposing)sendQuestion()">
+              <div class="studio-composer-tools">
+                <label class="studio-rag"><input type="checkbox" id="ragToggle" checked><span>教材检索</span></label>
+                <div class="studio-composer-actions">
+                  <button type="button" onclick="newWorkspaceConversation()" class="btn studio-icon-button" aria-label="新对话（保留历史）" title="新对话（保留历史）"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+                  <button type="button" onclick="speakAnswer(null)" class="btn studio-icon-button" aria-label="播报最新回答" title="播报最新回答"><i class="fa-solid fa-volume-high" aria-hidden="true"></i></button>
+                  <div class="studio-mic-wrap">
+                    <button id="micBtn" type="button" aria-label="开始录音" aria-pressed="false" onclick="toggleRecording()" class="mic-btn btn-click studio-icon-button" title="点击录音，再次点击结束"><i class="fas fa-microphone" id="micIcon" aria-hidden="true"></i></button>
+                    <div class="pulse-ring" aria-hidden="true"></div>
+                  </div>
+                  <button type="button" onclick="sendQuestion()" class="btn btn-click studio-send studio-icon-button" aria-label="发送问题" title="发送问题"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>
+                </div>
+              </div>
+              <div id="wakePanel" class="studio-voice-panel" hidden>
+                <button type="button" id="wakeBtn" aria-pressed="false" onclick="toggleWake()">开启语音唤醒</button>
+                <span id="wakeHint" role="status"></span>
+              </div>
+              <div id="voiceDraft" class="studio-voice-panel" hidden aria-live="polite">
+                <span id="voiceDraftHint"></span>
+                <button type="button" id="useVoiceDraft" onclick="usePendingVoiceDraft()" hidden>采用语音转写</button>
+                <span id="voiceTerms" class="inline-flex flex-wrap gap-1"></span>
+              </div>
+            </div>
+            <div class="studio-composer-meta">
+              <div class="studio-voice-state">
+                <div id="waveBox" aria-hidden="true">
+                  <div class="wave-bar idle"></div><div class="wave-bar idle"></div><div class="wave-bar idle"></div><div class="wave-bar idle"></div><div class="wave-bar idle"></div><div class="wave-bar idle"></div>
+                  <div class="wave-bar idle"></div><div class="wave-bar idle"></div><div class="wave-bar idle"></div><div class="wave-bar idle"></div><div class="wave-bar idle"></div><div class="wave-bar idle"></div>
+                  <div class="wave-bar idle"></div><div class="wave-bar idle"></div><div class="wave-bar idle"></div><div class="wave-bar idle"></div><div class="wave-bar idle"></div><div class="wave-bar idle"></div>
+                </div>
+                <p id="micHint">点击录音，再次点击结束（≤20s）</p>
+              </div>
+              <div class="studio-response-state">
+                <span id="statusText" role="status" class="text-[10px] px-2 py-0.5 rounded-full bg-green-50 text-green-600">待机</span>
+                <span id="latencyText" title="回答用时">—</span>
+              </div>
+            </div>
+            <p class="studio-privacy"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> 文件与音频仅在本机处理</p>
+          </div>
         </section>
-
-        <!-- 知识库卡片 -->
-        <section class="bg-white rounded-xl border border-gray-200 shadow-sm p-3 flex flex-col">
-          <div class="flex items-center justify-between mb-2.5">
-            <h2 class="text-xs font-semibold text-gray-800"><i class="fas fa-book text-[#165DFF] mr-1.5"></i>知识库（RAG 检索增强）</h2>
-            <div class="flex gap-1">
-              <button onclick="document.getElementById('fileInput').click()" class="btn bg-[#165DFF] text-white px-2 py-1 rounded text-[10px]"><i class="fas fa-plus mr-1"></i>上传文件</button>
-              <button onclick="clearKB()" title="清空知识库" class="btn bg-gray-100 text-gray-600 px-2 py-1 rounded text-[10px]"><i class="fas fa-trash"></i></button>
-            </div>
-          </div>
-          <div id="dropZone" class="border border-dashed border-gray-300 rounded-lg px-2 py-2.5 text-center cursor-pointer hover:border-[#165DFF] transition-colors shrink-0" onclick="document.getElementById('fileInput').click()">
-            <p class="text-[10px] text-gray-400"><i class="fas fa-cloud-upload-alt mr-1"></i>点击或拖入多个文件 · PDF / DOCX / XLSX / TXT</p>
-          </div>
-          <div id="bookInfo" class="text-[10px] text-gray-500"></div>
-          <input type="file" id="fileInput" multiple accept=".pdf,.docx,.xlsx,.xls,.txt" class="hidden" onchange="handleFiles(this.files)">
-          <div id="fileList" class="mt-2 space-y-1 overflow-y-auto flex-1 min-h-[40px] max-h-[72px]">
-            <p class="text-[10px] text-gray-300 text-center py-2" id="fileEmpty">尚未上传知识库文件</p>
-          </div>
-          <div id="kbProgressWrap" class="mt-1.5 hidden shrink-0"><div class="flex items-center justify-between text-[9px] text-gray-500 mb-0.5"><span id="kbProgressText">建立索引中…</span><span id="kbProgressPct">0%</span></div><div class="h-1 bg-gray-200 rounded-full overflow-hidden"><div id="kbProgress" class="progress-fill h-full bg-green-500" style="width:0%"></div></div></div>
-        </section>
-      </div>
-
-      <!-- 流水线 -->
-      <div class="shrink-0 bg-white rounded-xl border border-gray-200 shadow-sm px-3 py-1.5 flex items-center gap-3">
-        <span class="text-[10px] text-gray-400 whitespace-nowrap"><i class="fas fa-stream text-[#165DFF] mr-1"></i>处理流程</span>
-        <div class="flex items-center flex-1 max-w-xl mx-auto">
-          <div class="pipe-node flex flex-col items-center gap-0.5" id="pipe1"><div class="dot w-7 h-7 rounded-full border-2 border-gray-200 bg-gray-50 text-gray-400 flex items-center justify-center text-[10px]"><i class="fas fa-microphone"></i></div><span class="text-[9px] text-gray-400">采集</span></div>
-          <div class="flex-1 h-0.5 bg-gray-200 mx-1"></div>
-          <div class="pipe-node flex flex-col items-center gap-0.5" id="pipe2"><div class="dot w-7 h-7 rounded-full border-2 border-gray-200 bg-gray-50 text-gray-400 flex items-center justify-center text-[10px]"><i class="fas fa-align-left"></i></div><span class="text-[9px] text-gray-400">识别</span></div>
-          <div class="flex-1 h-0.5 bg-gray-200 mx-1"></div>
-          <div class="pipe-node flex flex-col items-center gap-0.5" id="pipe3"><div class="dot w-7 h-7 rounded-full border-2 border-gray-200 bg-gray-50 text-gray-400 flex items-center justify-center text-[10px]"><i class="fas fa-search"></i></div><span class="text-[9px] text-gray-400">检索</span></div>
-          <div class="flex-1 h-0.5 bg-gray-200 mx-1"></div>
-          <div class="pipe-node flex flex-col items-center gap-0.5" id="pipe4"><div class="dot w-7 h-7 rounded-full border-2 border-gray-200 bg-gray-50 text-gray-400 flex items-center justify-center text-[10px]"><i class="fas fa-brain"></i></div><span class="text-[9px] text-gray-400">生成</span></div>
-        </div>
-        <span id="statusText" class="text-[10px] px-2 py-0.5 rounded-full bg-green-50 text-green-600 whitespace-nowrap shrink-0">待机</span>
-      </div>
-
-      <!-- 对话区（占满剩余高度，页面不留空白） -->
-      <section class="flex-1 min-h-[280px] bg-white rounded-xl border border-gray-200 shadow-sm flex flex-col overflow-hidden">
-        <div class="shrink-0 px-3 py-1.5 border-b border-gray-100 flex items-center justify-between">
-          <h2 class="text-xs font-semibold text-gray-700"><i class="fas fa-comments text-[#165DFF] mr-1.5"></i>对话（基于知识库）</h2>
-          <div class="flex items-center gap-3">
-            <label class="flex items-center gap-1 text-[10px] text-gray-500 cursor-pointer"><input type="checkbox" id="ragToggle" class="accent-[#165DFF]" checked>启用 RAG</label>
-            <span class="text-[9px] text-gray-400" id="latencyText">—</span>
-          </div>
-        </div>
-        <div class="flex-1 min-h-0 overflow-y-auto p-4 space-y-3 bg-[#FBFCFE]" id="chatBox">
-          <div class="text-center text-gray-300 text-xs py-10" id="emptyHint"><i class="fas fa-comment-dots text-2xl block mb-1"></i>加载模型并上传知识库后，说话或输入专业问题</div>
-        </div>
-        <div class="shrink-0 border-t border-gray-100 px-3 py-2 bg-white">
-          <div class="flex items-center gap-2">
-            <div class="relative shrink-0">
-              <button id="micBtn" type="button" aria-label="开始录音" aria-pressed="false" onclick="toggleRecording()" class="mic-btn w-11 h-11 rounded-full bg-[#165DFF] text-white flex items-center justify-center shadow-md shadow-blue-200 btn-click" title="点击录音，再次点击结束"><i class="fas fa-microphone text-base" id="micIcon"></i></button>
-              <div class="pulse-ring"></div>
-            </div>
-            <input id="questionInput" type="text" placeholder="输入问题（结合知识库作答），回车发送" class="form-input flex-1 min-w-0 border border-gray-300 rounded-lg px-3 py-2 text-[11px] outline-none" onkeydown="if(event.key==='Enter'&&!event.isComposing)sendQuestion()">
-            <button onclick="sendQuestion()" class="btn bg-[#165DFF] text-white px-3 py-2 rounded-lg text-[11px] shrink-0" title="发送问题"><i class="fas fa-paper-plane"></i></button>
-            <button onclick="speakAnswer(null)" class="btn bg-purple-600 text-white px-3 py-2 rounded-lg text-[11px] shrink-0" title="播报最新回答"><i class="fas fa-volume-up"></i></button>
-            <button onclick="resetAll()" class="btn bg-gray-100 text-gray-600 px-3 py-2 rounded-lg text-[11px] shrink-0" title="清空对话"><i class="fas fa-eraser"></i></button>
-          </div>
-          <div id="wakePanel" hidden class="mt-1 text-xs">
-            <button type="button" id="wakeBtn" aria-pressed="false" class="text-blue-700 underline" onclick="toggleWake()">开启语音唤醒</button>
-            <span id="wakeHint" role="status"></span>
-          </div>
-          <div id="voiceDraft" hidden class="mt-1.5 text-[10px] text-gray-600" aria-live="polite">
-            <span id="voiceDraftHint"></span>
-            <button type="button" id="useVoiceDraft" onclick="usePendingVoiceDraft()" hidden>采用语音转写</button>
-            <span id="voiceTerms" class="inline-flex flex-wrap gap-1"></span>
-          </div>
-          <div class="flex items-center justify-between mt-1.5">
-            <div class="flex items-center gap-[2px] h-5 w-28" id="waveBox">
-              <div class="wave-bar idle"></div><div class="wave-bar idle"></div><div class="wave-bar idle"></div><div class="wave-bar idle"></div><div class="wave-bar idle"></div><div class="wave-bar idle"></div>
-              <div class="wave-bar idle"></div><div class="wave-bar idle"></div><div class="wave-bar idle"></div><div class="wave-bar idle"></div><div class="wave-bar idle"></div><div class="wave-bar idle"></div>
-              <div class="wave-bar idle"></div><div class="wave-bar idle"></div><div class="wave-bar idle"></div><div class="wave-bar idle"></div><div class="wave-bar idle"></div><div class="wave-bar idle"></div>
-            </div>
-            <p class="text-[9px] text-gray-400" id="micHint">点击录音，再次点击结束（≤20s）</p>
-            <p class="text-[9px] text-gray-400"><i class="fas fa-shield-alt mr-1"></i>文件与音频仅在本机处理</p>
-          </div>
-        </div>
-      </section>
-    </main>
+      </main>
+    </div>
   </div>
 
   <!-- ============ Worker：真实模型推理 + RAG 检索 ============ -->
@@ -333,22 +342,21 @@
       return HF.pipeline(task, model.local, options);
     }
     let book=null;
+    let importedBook=null;
     let combinedBook=null;
     const bookRequest=new URLSearchParams(location.search).get("book");
     function rebuildSearch(){
-      if(!book || activeModel.emb!=="small" || precision!=="fast"){
-        combinedBook=null;
-        return;
-      }
-      if(!KB.length){combinedBook=book;return;}
-      const extra=BookSearch.lexicalIndex(KB);
-      const offset=book.chunks.length;
-      const postings=Object.assign(Object.create(null),book.index.postings);
-      for(const [term,ids] of Object.entries(extra.postings)){
-        postings[term]=[...(postings[term]||[]),...ids.map((n,i)=>i%2?n:n+offset)];
-      }
-      combinedBook={chunks:[...book.chunks,...KB],index:{postings,lengths:[...book.index.lengths,...extra.lengths]},mode:book.mode};
+      combinedBook=activeModel.emb==='small' && precision==='fast' ? (importedBook || book) : null;
     }
+    window.activateLibraryBook=(meta,rows)=>{
+      const chunks=rows?.map((row,id)=>({
+        id,text:row.text,source:row.source,embedding:row.embedding,
+        ...(Number.isInteger(row.page)?{pdf:[row.page,row.page]}:{})
+      }));
+      importedBook=chunks?.length ? {title:meta.title,chunks,index:BookSearch.lexicalIndex(chunks),mode:'structured-mixed'} : null;
+      studyAnchor=previousAnchor='';
+      rebuildSearch();
+    };
     async function fetchBook(){
       if(bookRequest==="off") return;
       try{
@@ -406,7 +414,21 @@
       }
       return vectors;
     };
-    let KB=[]; // [{text, source, embedding: number[]}]
+    window.indexLibraryChunks=async (chunks,progress)=>{
+      if(!embed || activeModel.emb!=='small' || precision!=='fast') throw Error('请先加载 BGE-small q8 向量模型。');
+      const encoder=embed, rows=[];
+      for(let i=0;i<chunks.length;i++){
+        const doc=chunks[i];
+        const out=await encoder(doc.text,BookSearch.embeddingOptions);
+        if(out?.data?.length!==512) throw Error('BGE 返回的向量不是 512 维。');
+        rows.push({...doc,embedding:Float32Array.from(out.data)});
+        if(i%4===0 || i+1===chunks.length){
+          progress(i+1,chunks.length);
+          await new Promise(resolve=>setTimeout(resolve,0));
+        }
+      }
+      return rows;
+    };
 
     function report(p){
       if(!p) return;
@@ -435,7 +457,7 @@
                 if(old) await old.dispose();
                 if(k==="asr") asr=null;
                 else if(k==="llm"){ llm=null; studyAnchor=""; }
-                else if(k==="emb"){ embed=null; KB=[]; }
+                else if(k==="emb"){ embed=null; }
                 emit({type:"note",message:"已切换 "+({asr:"识别",llm:"问答",emb:"向量"})[k]+"模型为 "+cat[key].label+"（"+cat[key].size+"）"});
               }
             }
@@ -500,23 +522,6 @@
           return;
         }
 
-        if(type==="index-docs"){
-          if(!embed) throw new Error("向量模型未加载");
-          const chunks=m.chunks, total=chunks.length;
-          const incoming=new Set(chunks.map(chunk=>chunk.source));
-          const next=KB.filter(chunk=>!incoming.has(chunk.source));
-          for(let i=0;i<total;i++){
-            const out=await embed(chunks[i].text,{pooling:"mean",normalize:true});
-            next.push({text:chunks[i].text,source:chunks[i].source,embedding:Array.from(out.data)});
-            if((i+1)%3===0||i===total-1) emit({type:"index-progress",done:i+1,total});
-          }
-          KB=next;
-          rebuildSearch();
-          emit({type:"index-done",added:total,total:KB.length}); return;
-        }
-
-        if(type==="clear-kb"){ KB=[]; rebuildSearch(); emit({type:"kb-cleared"}); return; }
-
         if(type==="transcribe"){
           if(!asr) throw new Error("语音识别模型未加载");
           const out=MODEL_FILES.asr.native ? await nativeSpeech("transcribe",m.pcm) : await asr(m.pcm,{language:"chinese",task:"transcribe"});
@@ -537,13 +542,11 @@
           const calculation=native && m.useRag && calculationFor(q);
           let system=m.system, sources=[], evidence="", calculationGrounded=false;
           const bookRetrievalStart=performance.now();
-          if(m.useRag && (KB.length || combinedBook) && embed){
+          if(m.useRag && combinedBook && embed){
             const out=await embed("为这个句子生成表示以用于检索相关文章："+retrievalText,{pooling:"mean",normalize:true});
             const qv=Array.from(out.data);
             const encode=async query=>Array.from((await embed(BookSearch.queryPrefix+query,BookSearch.embeddingOptions)).data);
-            let ranked=combinedBook
-              ? await BookQuery.retrieve(combinedBook,retrievalText,qv,encode,{relationships:!!native && combinedBook.mode==="structured-mixed",relationshipQuestion:q})
-              : KB.map(k=>({k,score:cosine(qv,k.embedding)})).sort((a,b)=>b.score-a.score).slice(0,3);
+            let ranked=await BookQuery.retrieve(combinedBook,retrievalText,qv,encode,{relationships:!!native && combinedBook.mode==="structured-mixed",relationshipQuestion:q});
             if(native && combinedBook?.mode==="structured-mixed"){
               const methods=calculation ? calculation.queries.map(query=>({query,match:calculation.grounded})) : [];
               const lookups=calculation?.answer ? [...methods,...study.lookups] : [...study.lookups,...methods.slice(0,1)];
@@ -557,7 +560,7 @@
             });
             sources=ranked.map(sourceFor);
             evidence=ranked.map((r,i)=>"资料"+(i+1)+"（"+r.k.source+"）："+r.k.text).join("\n");
-            if(combinedBook && book){
+            if(combinedBook && book && !importedBook){
               const graph=await book.graphReady;
               const explicit=Figures.wantsFigure(q);
               if(explicit && !graph && !book.figures){
@@ -749,9 +752,11 @@
         const q=__pending.splice(0);q.forEach(m=>window.EnginePost(m));
       }
     });
-    const state={asr:'idle',llm:'idle',emb:'idle',files:{},fileProgress:{},pendingModel:''};
+    const state={asr:'idle',llm:'idle',emb:'idle',fileProgress:{},bookCount:0,activeBook:'builtin'};
     const chatBox=$('chatBox');
-    let currentAnswer='';
+    let currentAnswer='', conversationHistory=null, textbookLibrary=null, chatStorage=null;
+    let changingProfile=false;
+    let builtinMeta={id:'builtin',title:'计算机网络教程（第2版）',chunkCount:0};
     const statusMap={asr:{badge:'asrBadge',btn:'asrBtn',bar:'asrProgress',wrap:'asrProgressWrap'},llm:{badge:'llmBadge',btn:'llmBtn',bar:'llmProgress',wrap:'llmProgressWrap'},emb:{badge:'embBadge',btn:'embBtn',bar:'embProgress',wrap:'embProgressWrap'}};
 
     worker.onmessage=(e)=>{
@@ -813,18 +818,12 @@
         }
       });
       if(m.type==='book-ready'||m.type==='book-status'){
-        state.bookCount=m.count;
-        $('bookInfo').textContent=m.count ? m.title+' · '+m.count+' 块' : m.title;
-        updateKBStat();return;
+        builtinMeta={id:'builtin',title:m.count?m.title:'计算机网络教程（第2版）',chunkCount:m.count||0,
+          pageCount:m.pages||null,error:m.count?'':m.title};
+        textbookLibrary?.setBuiltin(builtinMeta);
+        if(state.activeBook==='builtin') displayActiveBook(builtinMeta);
+        return;
       }
-      if(m.type==='index-progress'){
-        const pct=Math.round(m.done/m.total*100);$('kbProgress').style.width=pct+'%';$('kbProgressPct').textContent=pct+'%';$('kbProgressText').textContent='建立向量索引 '+m.done+'/'+m.total;return;
-      }
-      if(m.type==='index-done'){
-        $('kbProgressWrap').classList.add('hidden');updateKBStat();
-        $('downloadInfo').textContent='知识库索引完成，共 '+m.total+' 个向量块';return;
-      }
-      if(m.type==='kb-cleared'){updateKBStat();return;}
       if(m.type==='transcript'){onTranscript(m);return;}
       if(m.type==='answer-restart'){
         window._streamRaw='';
@@ -843,7 +842,11 @@
         setStatus('出错','bg-red-50 text-red-600');$('downloadInfo').textContent=m.stage+' 失败：'+m.message;
         const keys=['load-asr','load-llm','load-embed'];
         const k=keys.indexOf(m.stage)>=0?['asr','llm','emb'][keys.indexOf(m.stage)]:null;
-        if(k){state[k]='idle';const s=statusMap[k];$(s.btn).disabled=false;$(s.btn).textContent='重试';}
+        if(k){
+          state[k]='idle';const s=statusMap[k];$(s.btn).disabled=false;$(s.btn).textContent='重试';
+          $(s.badge).className='text-[9px] px-1.5 py-0.5 rounded-full bg-red-50 text-red-600';
+          $(s.badge).textContent='加载失败';
+        }
       }
     };
     // 引擎异常兜底（主线程模式，仅作最后防线，正常不会触发）
@@ -852,7 +855,12 @@
       $('downloadInfo').textContent='引擎提示：'+detail+'。请检查本地模型文件后重试。';
     };
 
-    function updateKBStat(){const n=(state.bookCount||0)+Object.values(state.files).reduce((a,b)=>a+b.chunks,0);$('kbStat').innerHTML='<i class="fas fa-book text-[#165DFF] mr-1"></i>知识库 '+n+' 块';}
+    function displayActiveBook(meta){
+      state.activeBook=meta.id;
+      state.bookCount=meta.chunkCount||0;
+      $('bookInfo').textContent=meta.error ? '内置教材未就绪：'+meta.error : '当前：'+meta.title+(state.bookCount?' · '+state.bookCount+' 块':'');
+      $('kbStat').textContent='知识库 '+state.bookCount+' 块';
+    }
     if(new URLSearchParams(location.search).get("backend")==="vulkan"){
       $('wakePanel').hidden=new URLSearchParams(location.search).get("wake")!=="1";
       $('asrModel').prepend(new Option("Fun-ASR-Nano（本机 CPU）","fun"));
@@ -875,13 +883,7 @@
       $(s.btn).disabled=false;
       $(s.btn).innerHTML='<i class="fas fa-download mr-1"></i>加载';
       $(s.wrap).classList.add('hidden');
-      if(kind==='emb'&&Object.values(state.files).some(f=>f.chunks>0)){
-        state.files={};renderFileList();$('fileInput').value='';
-        $('fileList').textContent='向量配置已切换，请重新上传文件建立索引。';
-        $('downloadInfo').textContent='已切换向量模型为 '+label+'，请重新上传文件建立索引';
-      }else{
-        $('downloadInfo').textContent='已切换为 '+label+'，点击「加载」生效';
-      }
+      $('downloadInfo').textContent='已切换为 '+label+'，点击「加载」生效';
       configure();checkLocal();
     }
     function checkLocal(){
@@ -902,67 +904,88 @@
     const loadASR=()=>startLoad('asr'),loadLLM=()=>startLoad('llm'),loadEmb=()=>startLoad('emb');
     function loadAll(){configure();['asr','llm','emb'].forEach((k,i)=>setTimeout(()=>startLoad(k),i*200));}
 
-    /* ===== 文件解析与分块（主线程） ===== */
-    async function parseFile(file){
-      const ext=file.name.split('.').pop().toLowerCase();
-      if(ext==='txt') return await file.text();
-      if(ext==='pdf'){
-        const buf=await file.arrayBuffer();
-        pdfjsLib.GlobalWorkerOptions.workerSrc='./lib/pdf.worker.min.js';
-        const pdf=await pdfjsLib.getDocument({data:buf}).promise;
-        let out='';for(let i=1;i<=pdf.numPages;i++){const pg=await pdf.getPage(i);const tc=await pg.getTextContent();out+=tc.items.map(x=>x.str||'').join(' ')+'\n';}
-        return out;
-      }
-      if(ext==='docx'){
-        const buf=await file.arrayBuffer();
-        const r=await mammoth.extractRawText({arrayBuffer:buf});return r.value||'';
-      }
-      if(['xlsx','xls'].includes(ext)){
-        const buf=await file.arrayBuffer();const wb=XLSX.read(buf,{type:'array'});let out='';
-        wb.SheetNames.forEach(sn=>{out+='[工作表 '+sn+']\n'+XLSX.utils.sheet_to_csv(wb.Sheets[sn])+'\n';});
-        return out;
-      }
-      throw new Error('不支持的格式：'+ext);
+    /* ===== 扩展工作区：教材索引与对话各自持久化 ===== */
+    function canChangeWorkspace(){
+      return !generating && !recording && !openingMic && activeTranscript===null && !revision && !wake;
     }
-    function chunkText(text,source,size=360,overlap=60){
-      const chars=Array.from(text.trim()), out=[];
-      for(let start=0; start<chars.length; start+=size-overlap){
-        out.push({text:chars.slice(start,start+size).join(''),source});
-        if(start+size>=chars.length) break;
-      }
-      return out;
-    }
-    async function handleFiles(files){
-      const arr=Array.from(files);if(!arr.length)return;
-      if(state.emb!=='ready'){alert('请先加载向量模型');return;}
-      $('kbProgressWrap').classList.remove('hidden');$('kbProgress').style.width='0%';$('kbProgressPct').textContent='0%';$('kbProgressText').textContent='解析文件中…';
-      const allChunks=[];
-      for(const f of arr){
-        try{
-          const txt=await parseFile(f);
-          const chunks=chunkText(txt,f.name);
-          state.files[f.name]={chunks:chunks.length};
-          allChunks.push(...chunks);
-          renderFileList();
-        }catch(err){state.files[f.name]={chunks:0,error:err.message};renderFileList();}
-      }
-      if(!allChunks.length){$('kbProgressWrap').classList.add('hidden');$('downloadInfo').textContent='未从文件中提取到可索引文本';return;}
-      $('fileInput').value='';configure();worker.postMessage({type:'index-docs',chunks:allChunks});
-    }
-    function renderFileList(){
-      const box=$('fileList');box.innerHTML='';
-      const entries=Object.entries(state.files);
-      if(!entries.length){updateKBStat();box.innerHTML='<p class="text-[10px] text-gray-300 text-center py-2">尚未上传知识库文件</p>';return;}
-      entries.forEach(([name,info])=>{
-        const d=document.createElement('div');d.className='flex items-center justify-between text-[10px] bg-gray-50 rounded px-2 py-1';
-        const icon=name.toLowerCase().endsWith('.pdf')?'fa-file-pdf':name.toLowerCase().endsWith('.docx')?'fa-file-word':name.toLowerCase().endsWith('.xlsx')?'fa-file-excel':'fa-file-alt';
-        d.innerHTML='<span class="truncate text-gray-700 max-w-[75%]"><i class="fas '+icon+' text-[#165DFF] mr-1"></i>'+escHtml(name)+'</span>'+
-          '<span class="'+(info.error?'text-red-500':'text-green-600')+'">'+(info.error?'解析失败':info.chunks+' 块')+'</span>';
-        box.appendChild(d);
+    function ensureLibraryEncoder(){
+      if(state.emb==='ready')return Promise.resolve();
+      return new Promise((resolve,reject)=>{
+        const finish=error=>{
+          clearTimeout(timer);window.removeEventListener('engine-msg',watch);
+          error?reject(error):resolve();
+        };
+        const watch=({detail:m})=>{
+          if(m.type==='emb-ready')finish();
+          else if(m.type==='error'&&m.stage==='load-embed')finish(Error(m.message));
+        };
+        const timer=setTimeout(()=>finish(Error('等待向量模型加载超时，请检查本机模型文件。')),120000);
+        window.addEventListener('engine-msg',watch);
+        loadEmb();
       });
-      updateKBStat();
     }
-    function clearKB(){state.files={};renderFileList();configure();worker.postMessage({type:'clear-kb'});$('downloadInfo').textContent=state.bookCount?'已清空临时资料':'知识库已清空';}
+    async function importTextbooks(files){
+      const picked=Array.from(files);
+      $('fileInput').value='';
+      if(!textbookLibrary||!picked.length||textbookLibrary.busy)return;
+      $('addTextbook').disabled=$('dropZone').disabled=true;
+      try{await textbookLibrary.add(picked);}
+      catch(error){$('libraryStatus').textContent=error.message;}
+      finally{$('addTextbook').disabled=$('dropZone').disabled=false;}
+    }
+    function restoreConversation(session){
+      resetChatView();
+      $('conversationHeading').textContent=session?.title||'新对话';
+      for(const item of session?.turns||[]){
+        addUser(item.question);
+        if(item.text){addAnswer(item.text,item.sources,item.usedRag);currentAnswer=item.text;}
+      }
+    }
+    async function setupWorkspace(){
+      try{
+        const [{mountProfiles},{createProfileChatStorage},{createChatHistory},{createBookLibrary}]=await Promise.all([
+          import('./profiles-ui.mjs'),import('./profile-chat-storage.mjs'),import('./chat-history.mjs'),import('./book-library.mjs')]);
+        const profiles=mountProfiles($('profilePanel'),{
+          onProfileOperation:busy=>{changingProfile=busy;},
+          async beforeProfileChange(next){
+            if(!canChangeWorkspace()||textbookLibrary?.busy)return '请先结束问答、录音或教材导入。';
+            if(chatStorage && !await chatStorage.flush()){
+              return next.refresh && confirm('未保存的对话将丢失。是否仍要重新读取档案？')
+                || '当前对话尚未保存。请先复制内容，或手动重新读取档案。';
+            }
+            return true;
+          },
+          async onProfileChange(profile,chat){
+            textbookLibrary?.dispose();textbookLibrary=null;
+            conversationHistory=null;chatStorage=null;
+            window.activateLibraryBook(builtinMeta,null);displayActiveBook(builtinMeta);
+            $('conversationList').replaceChildren();restoreConversation(null);
+            $('addTextbook').disabled=$('dropZone').disabled=true;
+            $('libraryStatus').textContent='请选择本机用户档案。';
+            $('historyStatus').textContent=profile?'历史暂未加载。':'创建或选择用户名后开始对话。';
+            if(!profile || !chat)return;
+            const storage=createProfileChatStorage({chat,save:profiles.saveChat,onStatus:message=>{
+              if(storage===chatStorage)$('historyStatus').textContent=message;
+            }});
+            chatStorage=storage;
+            conversationHistory=createChatHistory({list:$('conversationList'),status:$('historyStatus'),
+              canSwitch:()=>!changingProfile&&canChangeWorkspace()&&!textbookLibrary?.busy,onSelect:restoreConversation,
+              profileStorage:storage});
+            conversationHistory.start();
+            textbookLibrary=createBookLibrary({list:$('libraryList'),status:$('libraryStatus'),profileId:profile.id,
+              canChange:()=>!changingProfile&&canChangeWorkspace(),ensureEncoder:ensureLibraryEncoder,
+              indexChunks:(chunks,report)=>window.indexLibraryChunks(chunks,report),onSelect(meta,chunks){
+                window.activateLibraryBook(meta,chunks);
+                displayActiveBook(meta.id==='builtin'?builtinMeta:meta);
+              }});
+            textbookLibrary.setBuiltin(builtinMeta);
+            await textbookLibrary.start();
+            $('addTextbook').disabled=$('dropZone').disabled=false;
+          }
+        });
+        await profiles.ready;
+      }catch(error){$('historyStatus').textContent='本地工作区暂不可用：'+error.message;}
+    }
 
     /* ===== 录音（Web Audio 直采 16kHz 单声道 PCM，绕开 webm 编解码兼容问题）===== */
     let recording=false, openingMic=false, recordingEpoch=0;
@@ -1037,6 +1060,7 @@
     }
     async function toggleWake(){
       if($('wakeBtn').getAttribute('aria-pressed')==='true'){disableWake();return;}
+      if(!canUseChat())return;
       if(state.asr!=='ready'||state.llm!=='ready'){setStatus('请先加载识别和问答模型','bg-amber-50');return;}
       if(recording||openingMic||activeTranscript!==null){setStatus('请先结束当前录音','bg-amber-50');return;}
       const epoch=++wakeEpoch;
@@ -1061,7 +1085,7 @@
     window.addEventListener('pagehide',disableWake);
     async function toggleRecording(){
       if(recording){stopRecording();return;}
-      if(openingMic || activeTranscript!==null || generating) return;
+      if(!canUseChat() || openingMic || activeTranscript!==null || generating) return;
       if($('wakeBtn').getAttribute('aria-pressed')==='true')disableWake();
       if(state.asr!=='ready'){alert('请先加载语音识别模型');return;}
       if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){alert('当前浏览器不支持麦克风采集，请在 localhost 或 HTTPS 下使用');return;}
@@ -1219,8 +1243,16 @@
       revision=lastTurn;$('questionInput').value=lastTurn.q;$('questionInput').focus();
       setStatus('修改后发送以替换上一轮','bg-blue-50');
     }
+    function canUseChat(){
+      if(changingProfile || !conversationHistory){
+        setStatus(changingProfile?'正在切换档案…':'请先创建或选择用户名','bg-amber-50 text-amber-600');
+        return false;
+      }
+      return true;
+    }
     function sendQuestion(auto=false){
-      if(generating)return;
+      if(generating || !canUseChat())return;
+      if(textbookLibrary?.busy){setStatus('教材库正在处理，请稍后发送','bg-amber-50 text-amber-600');return;}
       const q=$('questionInput').value.trim();if(!q){alert('请输入问题');return;}
       if(state.llm!=='ready'){alert('请先加载问答模型');return;}
       const replacing=revision && revision===lastTurn;
@@ -1229,6 +1261,8 @@
       }
       lastTurn?.edit?.remove();revision=null;
       $('questionInput').value='';clearVoiceDraft();resetPipe();pipe(1,'done');pipe(2,'done');addUser(q);
+      conversationHistory?.question(q,{replace:Boolean(replacing)});
+      $('conversationHeading').textContent=conversationHistory?.current()?.title||q.slice(0,48);
       lastTurn={q,user:chatBox.lastElementChild,editable:auto===true||replacing};
       if(lastTurn.editable){
         const edit=document.createElement('button');edit.type='button';edit.className='ml-2 text-xs text-blue-700 underline';
@@ -1237,7 +1271,7 @@
       generating=true;doGenerate(q);
     }
     function doGenerate(q){
-      if($('ragToggle').checked&&state.emb==='ready'&&(state.bookCount||Object.keys(state.files).length))pipe(3,'active');
+      if($('ragToggle').checked&&state.emb==='ready'&&state.bookCount)pipe(3,'active');
       pipe(4,'active');setStatus('模型生成中…','bg-blue-50 text-[#165DFF]');
       window._t0=performance.now();window._streamRaw='';
       configure();worker.postMessage({type:'generate',id:++turnSerial,system:SYSTEM,question:q,useRag:$('ragToggle').checked});
@@ -1264,6 +1298,7 @@
       pipe(3,'done');pipe(4,'done');currentAnswer=text||'（空答案）';
       const sw=$('streamWrap');if(sw)sw.remove(); // 移除流式临时气泡，用清洗后的正式答案替换
       addAnswer(currentAnswer,sources||[],usedRag);
+      conversationHistory?.answer({text:currentAnswer,sources:sources||[],usedRag});
       generating=false;if(lastTurn){lastTurn.answer=chatBox.lastElementChild;if(lastTurn.edit)lastTurn.edit.disabled=false;}
       $('latencyText').textContent=((performance.now()-window._t0)/1000).toFixed(1)+'s';
       setStatus('待机','bg-green-50 text-green-600');
@@ -1432,31 +1467,37 @@
     function setStatus(t,c){$('statusText').innerHTML='<i class="fas fa-circle text-[7px] mr-1"></i>'+t;$('statusText').className='text-[10px] px-2 py-0.5 rounded-full '+c;}
     function pipe(n,s){const el=$('pipe'+n);el.classList.remove('active','done');if(s)el.classList.add(s);}
     function resetPipe(){for(let i=1;i<=5;i++){const el=$('pipe'+i);if(el){el.classList.remove('active','done');}}}
-    function resetAll(){
+    function newWorkspaceConversation(){
+      if(canUseChat())conversationHistory.newSession();
+    }
+    function resetChatView(){
       disableWake();turnSerial++;generating=false;revision=null;lastTurn=null;
+      ++speechTurn;speech?.cancel();speechRequest?.abort();speechAudio?.release();
       worker.postMessage({type:'reset-context'});
       ++recordingEpoch;openingMic=false;recording=false;activeTranscript=null;
       clearVoiceDraft();
       clearTimeout(recTimer);recTimer=null;pcmChunks=[];cleanupAudio();
       updateMicButton();setWave(false);
       $('micHint').textContent='点击录音，再次点击结束（≤20s）';
-      chatBox.innerHTML='<div class="text-center text-gray-300 text-xs py-10" id="emptyHint"><i class="fas fa-comment-dots text-2xl block mb-1"></i>加载模型并上传知识库后，说话或输入专业问题</div>';
+      chatBox.innerHTML='<div id="emptyHint" class="studio-welcome"><span class="studio-welcome-mark" aria-hidden="true"><i class="fa-solid fa-wave-square"></i></span><h2>今天想学什么？</h2><p>输入问题或点击麦克风，也可在「教材与模型」中选择参考教材。</p></div>';
       $('questionInput').value='';$('latencyText').textContent='—';currentAnswer='';resetPipe();setStatus('待机','bg-green-50 text-green-600');
     }
-    /* 拖拽上传 */
     document.addEventListener('DOMContentLoaded',()=>{
-      configure();checkLocal();
-      $('questionInput').addEventListener('input',()=>{$('voiceTerms').replaceChildren();});
       if(location.protocol==='file:'){
-        const w=$('protoWarn');
-        w.classList.remove('hidden');
-        w.innerHTML='<i class="fas fa-triangle-exclamation mr-1"></i>当前以 file:// 方式打开，浏览器禁止读取本地模型文件。'
-          +'请双击目录中的「启动本地服务.bat」，再访问 http://localhost:8000/voice_qa_assistant_local.html';
+        const w=$('protoWarn');w.classList.remove('hidden');
+        w.textContent='请使用扩展目录内的「启动扩展版.bat」，不要直接用 file:// 打开。';
+        return;
       }
-      const dz=$('dropZone');
+      configure();checkLocal();void setupWorkspace();
+      $('questionInput').addEventListener('input',()=>{$('voiceTerms').replaceChildren();});
+      $('newConversation').addEventListener('click',newWorkspaceConversation);
+      const dz=$('dropZone'), input=$('fileInput');
+      const pick=()=>{if(textbookLibrary&&!textbookLibrary.busy)input.click();};
+      $('addTextbook').addEventListener('click',pick);dz.addEventListener('click',pick);
+      input.addEventListener('change',()=>{void importTextbooks(input.files);});
       ['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add('dragover');}));
       ['dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove('dragover');}));
-      dz.addEventListener('drop',e=>handleFiles(e.dataTransfer.files));
+      dz.addEventListener('drop',e=>{void importTextbooks(e.dataTransfer.files);});
     });
   </script>
 </body>

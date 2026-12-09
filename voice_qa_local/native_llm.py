@@ -25,11 +25,12 @@ def output_token_limit():
 
 
 class NativeLLM:
-    def __init__(self, project):
+    def __init__(self, project, model_project):
         local = project / "reproduction_check" / "private" / "model_trials"
+        shared = model_project / "reproduction_check" / "private" / "model_trials"
         self.runtime = Path(os.environ.get("VOICE_QA_LLAMA_SERVER") or
-                            local / "llama-b12854-vulkan" / "llama-server.exe").resolve()
-        self.model = Path(os.environ.get("VOICE_QA_QWEN35_MODEL") or local / "models" / MODEL).resolve()
+                            shared / "llama-b12854-vulkan" / "llama-server.exe").resolve()
+        self.model = Path(os.environ.get("VOICE_QA_QWEN35_MODEL") or shared / "models" / MODEL).resolve()
         self.log = local / "qwen35-web-vulkan.log"
         self.max_tokens = output_token_limit()
         self.opener = build_opener(ProxyHandler({}))
@@ -65,7 +66,8 @@ class NativeLLM:
             if not status["ok"]:
                 raise RuntimeError("请按 README 放置 Qwen3.5 GGUF 和 llama.cpp Vulkan 便携版。")
             self.device = ""
-            common = {"cwd": self.runtime.parent, "creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
+            self.log.parent.mkdir(parents=True, exist_ok=True)
+            common = {"cwd": self.log.parent, "creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
             listing = subprocess.run([str(self.runtime), "--list-devices"], capture_output=True,
                                      check=True, timeout=15, **common)
             devices = re.findall(r"^\s*(Vulkan\d+): (.+)$",
@@ -78,7 +80,6 @@ class NativeLLM:
             with socket.socket() as reserved:
                 reserved.bind(("127.0.0.1", 0))
                 self.port = reserved.getsockname()[1]
-            self.log.parent.mkdir(parents=True, exist_ok=True)
             cmd = [str(self.runtime), "--host", "127.0.0.1", "--port", str(self.port),
                    "--api-key", self.key, "--model", str(self.model), "--alias", MODEL_LABEL,
                    "--device", gpu[0], "-ngl", "99", "-c", "2048", "-np", "1", "-t", "4",

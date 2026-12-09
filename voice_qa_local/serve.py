@@ -13,13 +13,17 @@ import os
 import re
 import subprocess
 import sys
+import threading
+from http.cookies import CookieError, SimpleCookie
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 from urllib.request import ProxyHandler, build_opener
 
 from book_figures import catalogue, cropped_png
 from native_llm import NativeLLM
 from native_asr import NativeASR
 from native_tts import synthesize_wav
+from profiles import MAX_REQUEST_BYTES, PROFILE_PATHS, SESSION_MAX_AGE, ProfileStore, dispatch_profiles
 
 class LocalServer(http.server.ThreadingHTTPServer):
     allow_reuse_address = os.name != "nt"
@@ -37,22 +41,104 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def translate_path(self, path):
         # Only the numbered scans produced when building this source's index.
-        match = re.fullmatch(r"/api/book-page/([a-f0-9]{64})/([1-9][0-9]{0,3})\.png", path)
+        url_path = unquote(urlsplit(path).path)
+        match = re.fullmatch(r"/api/book-page/([a-f0-9]{64})/([1-9][0-9]{0,3})\.png", url_path)
         if match:
             digest, page = match.groups()
-            scans = APP.parent / "reproduction_check" / "private" / f"network-{digest}" / "images"
+            scans = BASELINE_ASSETS / f"network-{digest}" / "images"
             return str(scans / f"{int(page):03d}.png")
+        # Reuse weights read-only. Do not expose directories, traversal or arbitrary files from the demo.
+        model = re.fullmatch(r"/models/([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*)", url_path)
+        if model:
+            parts = model[1].split('/')
+            if not any(part in {'.', '..'} for part in parts):
+                candidate = (BASELINE_MODELS / Path(*parts)).resolve()
+                if candidate.is_relative_to(BASELINE_MODELS) and candidate.is_file():
+                    return str(candidate)
+            return str(APP / '__model_not_available__')
+        # The built-in manifest pins exact asset bytes; Git checkout may change JS line endings.
+        if url_path == '/lib/transformers.min.js':
+            return str(BASELINE / 'voice_qa_local' / 'lib' / 'transformers.min.js')
+        index = re.fullmatch(r'/book-index/(manifest\.json|[a-f0-9]{24}/(?:[a-z-]+\.(?:json|f32)|figure-graph/(?:graph\.json|[a-f0-9]{64}\.webp)))', url_path)
+        if index:
+            root = BASELINE_BOOK_INDEX
+            candidate = (root / index[1]).resolve()
+            if candidate.is_relative_to(root) and candidate.is_file():
+                return str(candidate)
+            return str(APP / '__index_not_available__')
         return super().translate_path(path)
 
-    def send_json(self, status, payload):
-        data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    def send_json(self, status, payload, *, cookie=None):
+        data = json.dumps(payload, ensure_ascii=True).encode('ascii')
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
+        if cookie:
+            self.send_header('Set-Cookie', cookie)
         self.end_headers()
         self.wfile.write(data)
 
+    def handle_profiles(self, method):
+        host = f'127.0.0.1:{self.server.server_address[1]}'
+        origin = self.headers.get('Origin')
+        if (self.headers.get('Host') != host or
+                (origin != 'http://' + host and not (method == 'GET' and origin is None)) or
+                self.headers.get('Sec-Fetch-Site') not in (None, 'same-origin')):
+            self.send_json(403, {'error':'origin_denied','message':'只允许本地工作台访问用户档案。'})
+            return
+        name = 'voice_qa_e1_' + str(self.server.server_address[1])
+        cookie = SimpleCookie()
+        try:
+            cookie.load(self.headers.get('Cookie', ''))
+        except CookieError:
+            cookie = SimpleCookie()
+        token = cookie[name].value if name in cookie else None
+        body = None
+        if method != 'GET':
+            if self.headers.get_content_type() != 'application/json':
+                self.send_json(415, {'error':'expected_json','message':'需要 JSON 请求。'})
+                return
+            try:
+                length = int(self.headers.get('Content-Length', '0'))
+                if not 0 < length <= MAX_REQUEST_BYTES:
+                    self.send_json(413, {'error':'body_too_large','message':'档案请求为空或超出大小限制。'})
+                    return
+                raw = self.rfile.read(length)
+                if len(raw) != length:
+                    raise ValueError('incomplete body')
+                body = json.loads(raw)
+                if not isinstance(body, dict):
+                    raise ValueError('not an object')
+            except (ValueError, RecursionError, UnicodeError):
+                self.send_json(400, {'error':'invalid_json','message':'档案请求格式不正确。'})
+                return
+        result = dispatch_profiles(self.server.profiles, method, self.path, token=token, body=body)
+        if result is None:
+            self.send_json(404, {'error':'not_found','message':'档案接口不存在。'})
+            return
+        header = None
+        if result.session_token:
+            issued = SimpleCookie({name:result.session_token})
+            issued[name]['path'] = '/api/profiles'
+            issued[name]['httponly'] = True
+            issued[name]['samesite'] = 'Strict'
+            issued[name]['max-age'] = SESSION_MAX_AGE
+            header = issued[name].OutputString()
+        self.send_json(result.status, result.body, cookie=header)
+
+    def do_PUT(self):
+        if self.path in PROFILE_PATHS:
+            return self.handle_profiles('PUT')
+        self.send_error(404)
+
+    def do_DELETE(self):
+        if self.path in PROFILE_PATHS:
+            return self.handle_profiles('DELETE')
+        self.send_error(404)
+
     def do_GET(self):
+        if self.path in PROFILE_PATHS:
+            return self.handle_profiles('GET')
         if self.path == "/api/asr/status" and getattr(self.server, "asr", None):
             self.send_json(200, self.server.asr.status())
             return
@@ -61,7 +147,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         figures = re.fullmatch(r"/api/book-figures/([a-f0-9]{64})\.json", self.path)
         crop = re.fullmatch(r"/api/book-figure/([a-f0-9]{64})/([1-9][0-9]{0,3})-([0-9]{1,5})\.png", self.path)
-        private = APP.parent / "reproduction_check" / "private"
+        private = BASELINE_ASSETS
         if figures:
             self.send_json(200, catalogue(private, figures[1]))
             return
@@ -81,8 +167,36 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         super().do_GET()
 
+    def ocr_page(self):
+        from ocr_page import OcrError, OcrTimeoutError, OcrUnavailableError, recognize_png
+        if self.headers.get_content_type() != "image/png":
+            self.send_json(415, {"error": "OCR 需要 PNG 页面图。"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 12 * 1024 * 1024:
+                raise ValueError("页面图长度超出允许范围。")
+        except ValueError as error:
+            self.send_json(400, {"error": str(error)})
+            return
+        if not OCR_SLOT.acquire(blocking=False):
+            self.send_json(429, {"error": "另一个页面正在识别，请稍后重试。"})
+            return
+        try:
+            payload = self.rfile.read(length)
+            if len(payload) != length:
+                raise ValueError("页面图未完整接收。")
+            self.send_json(200, {"text": recognize_png(payload)})
+        except (ValueError, OcrTimeoutError, OcrUnavailableError, OcrError) as error:
+            statuses = {ValueError: 400, OcrTimeoutError: 504, OcrUnavailableError: 503}
+            self.send_json(statuses.get(type(error), 500), {"error": str(error)})
+        finally:
+            OCR_SLOT.release()
+
     def do_POST(self):
-        if self.path != "/api/tts/synthesize" and (
+        if self.path in PROFILE_PATHS:
+            return self.handle_profiles('POST')
+        if self.path not in ("/api/tts/synthesize", "/api/ocr-page") and (
                 not self.server.native or self.path not in (
                     "/api/llm/load", "/api/llm/chat", "/api/asr/load", "/api/asr/transcribe",
                     "/api/wake/load", "/api/wake/detect",
@@ -92,6 +206,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         host = f"127.0.0.1:{self.server.server_address[1]}"
         if self.headers.get("Host") != host or self.headers.get("Origin") != "http://" + host:
             self.send_json(403, {"error": "此接口仅供本机问答页面调用。"})
+            return
+        if self.path == "/api/ocr-page":
+            self.ocr_page()
             return
         if self.path in ("/api/asr/transcribe", "/api/wake/detect"):
             if self.headers.get_content_type() != "application/octet-stream":
@@ -166,8 +283,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         super().end_headers()
 
 APP = Path(__file__).resolve().parent
+BASELINE = APP.parents[1] / "version1"
+BASELINE_MODELS = (BASELINE / "voice_qa_local" / "models").resolve()
+BASELINE_BOOK_INDEX = (BASELINE / "voice_qa_local" / "book-index").resolve()
+BASELINE_ASSETS = BASELINE / "reproduction_check" / "private"
 PAGE = "voice_qa_assistant_local.html"
-ADDRESS = ("127.0.0.1", 8000)
+ADDRESS = ("127.0.0.1", 8020)
+NATIVE_ADDRESS = ("127.0.0.1", 8021)
+OCR_SLOT = threading.BoundedSemaphore(1)
 
 
 def open_gpu_window(url):
@@ -179,7 +302,7 @@ def open_gpu_window(url):
                 break
     else:
         raise FileNotFoundError("找不到 Microsoft Edge，请检查 Edge 是否已安装。")
-    profile = APP.parent / "reproduction_check" / "edge-profile-gpu-manual"
+    profile = APP.parent / "local_data" / "edge-expansion"
     subprocess.Popen([str(edge), f"--user-data-dir={profile}", "--force_high_performance_gpu",
                       "--no-first-run", "--no-default-browser-check", "--new-window", url])
 
@@ -198,7 +321,7 @@ def serving_this_page(url):
 
 def run(open_gpu, prefer_mic_array=False, native_gpu=False):
     os.chdir(APP)
-    address = (ADDRESS[0], 8001) if native_gpu else ADDRESS
+    address = NATIVE_ADDRESS if native_gpu else ADDRESS
     url = f"http://{address[0]}:{address[1]}/{PAGE}"
     options = (["backend=vulkan"] if native_gpu else []) + (["mic=array"] if prefer_mic_array else [])
     window_url = url + ("?" + "&".join(options) if options else "")
@@ -210,10 +333,11 @@ def run(open_gpu, prefer_mic_array=False, native_gpu=False):
             print("已复用本地服务，并打开 GPU 专用 Edge 窗口。", flush=True)
             return
         raise
-    server.native = NativeLLM(APP.parent) if native_gpu else None
-    server.asr = NativeASR(APP.parent) if native_gpu else None
-    server.wake = NativeASR(APP.parent, wake=True) if native_gpu else None
+    server.native = NativeLLM(APP.parent, BASELINE) if native_gpu else None
+    server.asr = NativeASR(BASELINE) if native_gpu else None
+    server.wake = NativeASR(BASELINE, wake=True) if native_gpu else None
     with server:
+        server.profiles = ProfileStore(APP.parent / 'local_data' / 'profiles.sqlite3', project_root=APP.parent)
         if open_gpu:
             open_gpu_window(window_url)
         print(f"本地服务已启动 {url}", flush=True)
@@ -235,7 +359,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--open-gpu", action="store_true", help="用独立 Edge 配置打开问答页面")
     parser.add_argument("--prefer-mic-array", action="store_true", help="项目窗口优先使用麦克风阵列")
-    parser.add_argument("--native-gpu", action="store_true", help="在 8001 端口使用本机 Qwen3.5 Vulkan")
+    parser.add_argument("--native-gpu", action="store_true", help="在 8021 端口使用 expansion1 的 Qwen3.5 Vulkan")
     try:
         args = parser.parse_args()
         run(args.open_gpu, args.prefer_mic_array, args.native_gpu)
