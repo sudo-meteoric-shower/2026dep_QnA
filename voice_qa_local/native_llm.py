@@ -14,6 +14,14 @@ from urllib.request import ProxyHandler, Request, build_opener
 MODEL = "Qwen3.5-4B-Q4_K_M.gguf"
 MODEL_BYTES = 2740937888
 MODEL_LABEL = "Qwen3.5-4B"
+DEFAULT_MAX_TOKENS = 200
+
+
+def output_token_limit():
+    raw = os.environ.get("VOICE_QA_MAX_TOKENS", str(DEFAULT_MAX_TOKENS))
+    if not re.fullmatch(r"[0-9]{1,3}", raw) or not 1 <= int(raw) <= 512:
+        raise ValueError("VOICE_QA_MAX_TOKENS 必须是 1–512 的整数。")
+    return int(raw)
 
 
 class NativeLLM:
@@ -23,6 +31,7 @@ class NativeLLM:
                             local / "llama-b12854-vulkan" / "llama-server.exe").resolve()
         self.model = Path(os.environ.get("VOICE_QA_QWEN35_MODEL") or local / "models" / MODEL).resolve()
         self.log = local / "qwen35-web-vulkan.log"
+        self.max_tokens = output_token_limit()
         self.opener = build_opener(ProxyHandler({}))
         self.lock = threading.Lock()
         self.process = None
@@ -37,7 +46,7 @@ class NativeLLM:
             files_ready = False
         process = self.process
         return {"ok": files_ready, "label": MODEL_LABEL, "backend": "vulkan",
-                "dtype": "Q4_K_M", "device": self.device,
+                "dtype": "Q4_K_M", "device": self.device, "maxTokens": self.max_tokens,
                 "ready": process is not None and process.poll() is None and bool(self.device)}
 
     def _request(self, route, body=None, timeout=90):
@@ -111,7 +120,7 @@ class NativeLLM:
         if not self.status()["ready"]:
             raise RuntimeError("请先加载 Qwen3.5-4B。")
         return self._request("/v1/chat/completions", {
-            "model": MODEL_LABEL, "messages": messages, "stream": True, "max_tokens": 144,
+            "model": MODEL_LABEL, "messages": messages, "stream": True, "max_tokens": self.max_tokens,
             "stream_options": {"include_usage": True},
             "temperature": 0, "top_p": 1, "seed": 42, "cache_prompt": False,
             "chat_template_kwargs": {"enable_thinking": False},
