@@ -48,6 +48,8 @@
     details[open] > summary > .evidence-preview { display:none; }
   </style>
   <link rel="stylesheet" href="./workspace.css">
+  <link rel="stylesheet" href="./ark-pet.css">
+  <script type="module" src="./ark-pet-ui.mjs"></script>
 </head>
 <body class="studio-page">
   <div id="app">
@@ -79,7 +81,18 @@
               <div class="studio-local"><span id="sourceTag">源：本地模型</span></div>
             </div>
           </div>
-          <details id="workspaceTools" class="studio-drawer">
+          <div class="studio-top-actions">
+            <details id="arkPetPanel" class="studio-drawer">
+              <summary class="studio-drawer-toggle" aria-label="特蕾西娅桌宠" title="特蕾西娅桌宠"><i class="fa-solid fa-heart" aria-hidden="true"></i><span class="ark-pet-label">桌宠</span></summary>
+              <section class="ark-pet-card" aria-labelledby="arkPetHeading">
+                <h2 id="arkPetHeading">特蕾西娅</h2>
+                <p>明日方舟 · Ark-Pets 桌面小人</p>
+                <button id="arkPetToggle" class="studio-tool primary" type="button" disabled>开启桌宠</button>
+                <p id="arkPetStatus" role="status" aria-live="polite">正在检查本机桌宠…</p>
+                <p>默认关闭。若需要让鼠标穿过桌宠，可在 Ark-Pets 托盘菜单开启「透明模式」。</p>
+              </section>
+            </details>
+            <details id="workspaceTools" class="studio-drawer">
             <summary class="studio-drawer-toggle"><i class="fa-solid fa-sliders" aria-hidden="true"></i><span>教材与模型</span><i class="fa-solid fa-chevron-down studio-caret" aria-hidden="true"></i></summary>
             <aside class="studio-drawer-panel" aria-label="教材与模型">
               <section class="studio-model" aria-labelledby="modelHeading">
@@ -171,7 +184,8 @@
                 <p id="libraryStatus" class="studio-status" aria-live="polite"></p>
               </section>
             </aside>
-          </details>
+            </details>
+          </div>
         </header>
 
         <section class="studio-chat" aria-labelledby="conversationHeading">

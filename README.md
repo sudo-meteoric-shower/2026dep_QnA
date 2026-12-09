@@ -22,6 +22,9 @@
 
 保留内置《计算机网络教程（第2版）》。在「教材与模型」里添加 PDF、DOCX 或 TXT，页面会提取正文，分块，用本机 BGE-small q8 建索引，然后选中新教材。不同用户的私有教材索引用不同的 IndexedDB 保存；同一档案切换教材时，RAG 只使用当前选中的教材。新增 PDF 的引用显示文档名和页码，内置教材保留原页翻阅和插图。无文字层的 PDF 页支持尝试 Windows 简体中文 OCR；本轮没有实测 OCR。
 
-## 桌宠候选（只留链接）
+## 特蕾西娅桌宠（Windows，可选）
 
-[Ark-Pets](https://github.com/isHarryh/Ark-Pets) 有可独立运行的 Windows 桌宠，[特蕾西娅 1554](https://github.com/isHarryh/Ark-Models/tree/main/models_enemies/1554_lrtsia)、[「魔王」](https://github.com/isHarryh/Ark-Models/tree/main/models_enemies/3006_tersia)和[「演出」](https://github.com/isHarryh/Ark-Models/tree/main/models_enemies/3007_lrssia)是不同模型。引擎 GPL-3.0，角色素材版权另载于 [Ark-Models](https://github.com/isHarryh/Ark-Models/blob/main/README.md)。未下载、安装或集成任何桌宠素材。
+- 启动扩展版后，在右上角点「桌宠 → 开启桌宠」。[Ark-Pets](https://github.com/isHarryh/Ark-Pets) 会在 **Windows 桌面**显示 [特蕾西娅 1554](https://github.com/isHarryh/Ark-Models/tree/40f15061a722e2d7afbc743c75d991b4db3c0203/models_enemies/1554_lrtsia)，不是浏览器里的一张图，也不是「魔王」的另一个模型。再次点按钮可关闭；也可从 Ark-Pets 托盘退出。关标签页不会退出桌宠，正常停止扩展服务会关闭它自己启动的实例，不影响另开的一套 Ark-Pets。
+- 桌宠默认关闭，不随开机启动，不置顶，也不把聊天或笔记传给它。不移动的低打扰配置不等于鼠标穿透；如需穿透，在 Ark-Pets 托盘开启「透明模式」。
+- 换电脑或者页面显示「尚未准备」时，双击 [准备特蕾西娅桌宠.bat](<准备特蕾西娅桌宠.bat>)。准备过程联网下载并校验 [v3.14.0 官方 Windows 便携包](https://github.com/isHarryh/Ark-Pets/releases/tag/v3.14.0)（约 85 MiB）和这一套角色文件；不会运行安装程序。准备好后可以离线开关桌宠，不需要它来加载模型或运行问答。
+- 便携程序、角色素材和日志只留在扩展目录的 `local_data/ark-pets`。没有把第三方二进制或角色素材打入 Git 或课程提交包。Ark-Pets 引擎为 GPL-3.0；游戏素材属鹰角网络，按 [Ark-Models 的版权声明](https://github.com/isHarryh/Ark-Models/blob/main/README.md#版权声明)仅用于本机非商业演示。

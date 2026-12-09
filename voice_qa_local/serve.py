@@ -24,6 +24,7 @@ from native_llm import NativeLLM
 from native_asr import NativeASR
 from native_tts import synthesize_wav
 from profiles import MAX_REQUEST_BYTES, PROFILE_PATHS, SESSION_MAX_AGE, ProfileStore, dispatch_profiles
+from ark_pet import ArkPet, ArkPetError
 
 class LocalServer(http.server.ThreadingHTTPServer):
     allow_reuse_address = os.name != "nt"
@@ -136,7 +137,38 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self.handle_profiles('DELETE')
         self.send_error(404)
 
+    def handle_ark_pet(self, method):
+        host = f'127.0.0.1:{self.server.server_address[1]}'
+        origin = self.headers.get('Origin')
+        if (self.headers.get('Host') != host or
+                self.headers.get('Sec-Fetch-Site') not in (None, 'same-origin') or
+                (origin != 'http://' + host and not (method == 'GET' and origin is None))):
+            return self.send_json(403, {'error':'仅允许本机工作台控制桌宠。'})
+        if method == 'GET':
+            return self.send_json(200, self.server.ark_pet.status())
+        if self.headers.get_content_type() != 'application/json':
+            return self.send_json(415, {'error':'需要 JSON 请求。'})
+        try:
+            length = int(self.headers.get('Content-Length', '0'))
+            if not 0 < length <= 128:
+                raise ValueError()
+            raw = self.rfile.read(length)
+            if len(raw) != length:
+                raise ValueError()
+            body = json.loads(raw)
+            if not isinstance(body, dict) or set(body) != {'action'} or body['action'] not in ('show', 'hide'):
+                raise ValueError()
+        except (ValueError, RecursionError):
+            return self.send_json(400, {'error':'无效的桌宠操作。'})
+        try:
+            result = self.server.ark_pet.show() if body['action'] == 'show' else self.server.ark_pet.hide()
+            return self.send_json(200, result)
+        except ArkPetError as error:
+            return self.send_json(503, {'error':str(error)})
+
     def do_GET(self):
+        if self.path == '/api/ark-pet':
+            return self.handle_ark_pet('GET')
         if self.path in PROFILE_PATHS:
             return self.handle_profiles('GET')
         if self.path == "/api/asr/status" and getattr(self.server, "asr", None):
@@ -194,6 +226,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             OCR_SLOT.release()
 
     def do_POST(self):
+        if self.path == '/api/ark-pet':
+            return self.handle_ark_pet('POST')
         if self.path in PROFILE_PATHS:
             return self.handle_profiles('POST')
         if self.path not in ("/api/tts/synthesize", "/api/ocr-page") and (
@@ -338,6 +372,7 @@ def run(open_gpu, prefer_mic_array=False, native_gpu=False):
     server.wake = NativeASR(BASELINE, wake=True) if native_gpu else None
     with server:
         server.profiles = ProfileStore(APP.parent / 'local_data' / 'profiles.sqlite3', project_root=APP.parent)
+        server.ark_pet = ArkPet(APP.parent / 'local_data' / 'ark-pets' / 'desktop.log')
         if open_gpu:
             open_gpu_window(window_url)
         print(f"本地服务已启动 {url}", flush=True)
@@ -347,6 +382,7 @@ def run(open_gpu, prefer_mic_array=False, native_gpu=False):
         except KeyboardInterrupt:
             pass
         finally:
+            server.ark_pet.close()
             if server.wake:
                 server.wake.close()
             if server.asr:
