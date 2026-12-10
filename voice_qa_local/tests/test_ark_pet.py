@@ -6,6 +6,7 @@ from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from ark_pet import ArkPet, ArkPetError
 from ark_pet_setup import ArkPetSetupError
@@ -85,14 +86,18 @@ class ArkPetTests(unittest.TestCase):
                 conn.close()
 
         try:
-            self.assertEqual(call('GET'),200)
-            self.assertEqual(call('POST',{'action':'show'},'https://example.com'),403)
-            self.assertEqual(call('POST',{'action':'show','path':'anything'}),400)
-            self.assertEqual(call('POST',{'action':'unknown'}),400)
-            self.assertEqual(calls,[])
-            self.assertEqual(call('POST',{'action':'show'}),200)
-            self.assertEqual(call('POST',{'action':'hide'}),200)
-            self.assertEqual(calls,['show','hide'])
+            with patch('serve.ark_pet_disabled', return_value=True):
+                self.assertEqual(call('GET'),200)
+                self.assertEqual(call('POST',{'action':'show'}),403)
+            with patch('serve.ark_pet_disabled', return_value=False):
+                self.assertEqual(call('GET'),200)
+                self.assertEqual(call('POST',{'action':'show'},'https://example.com'),403)
+                self.assertEqual(call('POST',{'action':'show','path':'anything'}),400)
+                self.assertEqual(call('POST',{'action':'unknown'}),400)
+                self.assertEqual(calls,[])
+                self.assertEqual(call('POST',{'action':'show'}),200)
+                self.assertEqual(call('POST',{'action':'hide'}),200)
+                self.assertEqual(calls,['show','hide'])
         finally:
             server.shutdown()
             server.server_close()

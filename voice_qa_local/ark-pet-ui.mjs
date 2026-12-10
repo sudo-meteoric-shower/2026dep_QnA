@@ -44,6 +44,7 @@ export function mountArkPetUI(doc, view = doc.defaultView) {
     if (node.textContent !== text) node.textContent = text;
   };
   const statusText = () => {
+    if (assets === 'disabled') return '本机已关闭特蕾西娅桌宠。';
     if (mode === 'off') return '已在此浏览器关闭网页陪伴。';
     if (assets === 'missing') return '未找到本地特蕾西娅素材，暂不显示。';
     if (assets === 'error') return '无法检查本地素材，可以重新检查。';
@@ -65,7 +66,8 @@ export function mountArkPetUI(doc, view = doc.defaultView) {
       stillReady = false;
     }
 
-    const visible = mode !== 'off' && stillReady;
+    panel.hidden = assets === 'checking' || assets === 'disabled';
+    const visible = mode !== 'off' && stillReady && assets !== 'disabled';
     const animate = visible && mode === 'auto' && !doc.hidden && !reducedMotion.matches &&
       motionAvailable && !motionFailed;
     if (animate) {
@@ -97,7 +99,10 @@ export function mountArkPetUI(doc, view = doc.defaultView) {
       const response = await view.fetch(AVATAR_API, requestOptions());
       if (!response.ok) throw new Error('Avatar manifest unavailable');
       const result = await response.json();
-      if (result.available === false) {
+      if (result.enabled === false) {
+        assets = 'disabled';
+        panel.open = false;
+      } else if (result.available === false) {
         assets = 'missing';
       } else if (result.available === true && result.still === STILL_SOURCE) {
         // Accept only the known local image endpoints, even if a manifest is malformed.

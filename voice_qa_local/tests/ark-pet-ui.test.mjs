@@ -64,6 +64,16 @@ function start({assetResult = manifest, savedMode = null, spacious = false, redu
   });
 }
 
+test('machine opt-out hides all pet controls even with a saved animated mode', async () => {
+  const ui = start({savedMode:'auto', assetResult:{enabled:false, available:false, still:null, motion:null}});
+  await flush();
+  assert.equal(ui.panel.hidden, true);
+  assert.equal(ui.welcome.hidden, true);
+  assert.equal(ui.still.src, undefined);
+  assert.equal(ui.motion.src, undefined);
+  assert.deepEqual(ui.requests, [[avatar, 'GET', undefined]]);
+});
+
 test('shows real art by default, then docks the same image after the first message or when narrow', async () => {
   const ui = start({spacious: true});
   await flush();

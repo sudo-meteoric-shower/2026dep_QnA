@@ -64,7 +64,7 @@ class AvatarTests(unittest.TestCase):
                     conn.close()
 
             try:
-                with patch('serve.avatar_file', partial(avatar_file, directory=base)):
+                with patch('serve.avatar_file', partial(avatar_file, directory=base)), patch('serve.ark_pet_disabled', return_value=False):
                     status, _, body = request('/api/ark-pet/avatar')
                     self.assertEqual(status, 200)
                     self.assertEqual(json.loads(body), {'available': False, 'still': None, 'motion': None})
@@ -80,6 +80,11 @@ class AvatarTests(unittest.TestCase):
                     self.assertEqual(body, png(animated=True))
                     self.assertEqual(request('/api/ark-pet/avatar.png', Origin='https://example.com')[0], 403)
                     self.assertEqual(request('/api/ark-pet/ArkPets.exe')[0], 404)
+                    with patch('serve.ark_pet_disabled', return_value=True):
+                        self.assertEqual(json.loads(request('/api/ark-pet/avatar')[2]), {
+                            'enabled':False, 'available':False, 'still':None, 'motion':None})
+                        self.assertEqual(request('/api/ark-pet/avatar.png')[0], 404)
+                        self.assertEqual(request('/api/ark-pet/avatar.apng')[0], 404)
             finally:
                 server.shutdown()
                 server.server_close()

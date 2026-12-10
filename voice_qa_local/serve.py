@@ -25,7 +25,12 @@ from native_asr import NativeASR
 from native_tts import synthesize_wav
 from profiles import MAX_REQUEST_BYTES, PROFILE_PATHS, SESSION_MAX_AGE, ProfileStore, dispatch_profiles
 from ark_pet import ArkPet, ArkPetError
-from ark_pet_avatar import AVATAR_FILES, avatar_file
+from ark_pet_avatar import AVATAR_FILES, PET_ROOT, avatar_file
+
+
+def ark_pet_disabled():
+    # A machine-wide opt-out for this worktree (independent of Edge profile settings).
+    return (PET_ROOT / 'disabled.flag').is_file()
 
 class LocalServer(http.server.ThreadingHTTPServer):
     allow_reuse_address = os.name != "nt"
@@ -146,6 +151,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 (origin != 'http://' + host and not (method == 'GET' and origin is None))):
             return self.send_json(403, {'error':'仅允许本机工作台控制桌宠。'})
         if method == 'GET':
+            if ark_pet_disabled():
+                return self.send_json(200, {'available':False, 'running':False, 'message':'本机已关闭特蕾西娅桌宠。'})
             return self.send_json(200, self.server.ark_pet.status())
         if self.headers.get_content_type() != 'application/json':
             return self.send_json(415, {'error':'需要 JSON 请求。'})
@@ -161,6 +168,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 raise ValueError()
         except (ValueError, RecursionError):
             return self.send_json(400, {'error':'无效的桌宠操作。'})
+        if body['action'] == 'show' and ark_pet_disabled():
+            return self.send_json(403, {'error':'本机已关闭特蕾西娅桌宠。'})
         try:
             result = self.server.ark_pet.show() if body['action'] == 'show' else self.server.ark_pet.hide()
             return self.send_json(200, result)
@@ -173,6 +182,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 self.headers.get('Sec-Fetch-Site') not in (None, 'same-origin') or
                 self.headers.get('Origin') not in (None, 'http://' + host)):
             return self.send_json(403, {'error': '挂件仅供本机工作台使用。'})
+        if ark_pet_disabled():
+            if name is None:
+                return self.send_json(200, {'enabled':False, 'available':False, 'still':None, 'motion':None})
+            return self.send_error(404)
         if name is None:
             still = avatar_file('avatar.png')
             motion = avatar_file('avatar.apng') if still else None
