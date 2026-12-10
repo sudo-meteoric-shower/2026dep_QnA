@@ -6,6 +6,7 @@ portable runtime, single model, and settings live under ignored local_data.
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import os
@@ -359,18 +360,27 @@ def prepare_ark_pet() -> ArkPetLaunch:
 
 
 def main() -> int:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(errors="backslashreplace")
-    if hasattr(sys.stderr, "reconfigure"):
-        sys.stderr.reconfigure(errors="backslashreplace")
+    parser = argparse.ArgumentParser(description='准备本机的特蕾西娅挂件和可选 Windows 桌宠。')
+    options = parser.add_mutually_exclusive_group()
+    options.add_argument('--native-only', action='store_true', help='只准备 Windows 便携程序，不生成网页挂件')
+    options.add_argument('--refresh-avatar', action='store_true', help='重新生成网页挂件文件')
+    args = parser.parse_args()
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, 'reconfigure'):
+            stream.reconfigure(encoding='utf-8', errors='backslashreplace')
     try:
         launch = prepare_ark_pet()
     except ArkPetSetupError as exc:
         print(exc, file=sys.stderr)
         return 1
-    print(f"Ark-Pets {VERSION} ({MODEL_LABEL}) is prepared; nothing was launched.")
-    print(f"Launcher: {launch.executable}")
-    print(f"Dedicated config: {launch.config}")
+    print(f'已准备 Ark-Pets {VERSION}（{MODEL_LABEL}），不会自动启动 Windows 桌宠。', flush=True)
+    if not args.native_only:
+        from .ark_pet_avatar import AvatarError, prepare_avatar
+        try:
+            print(f'工作台挂件：{prepare_avatar(launch, force=args.refresh_avatar)}')
+        except AvatarError as exc:
+            print(exc, file=sys.stderr)
+            return 1
     return 0
 
 

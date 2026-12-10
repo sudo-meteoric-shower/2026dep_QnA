@@ -25,6 +25,7 @@ from native_asr import NativeASR
 from native_tts import synthesize_wav
 from profiles import MAX_REQUEST_BYTES, PROFILE_PATHS, SESSION_MAX_AGE, ProfileStore, dispatch_profiles
 from ark_pet import ArkPet, ArkPetError
+from ark_pet_avatar import AVATAR_FILES, avatar_file
 
 class LocalServer(http.server.ThreadingHTTPServer):
     allow_reuse_address = os.name != "nt"
@@ -166,7 +167,43 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         except ArkPetError as error:
             return self.send_json(503, {'error':str(error)})
 
+    def serve_ark_pet_avatar(self, name=None):
+        host = f'127.0.0.1:{self.server.server_address[1]}'
+        if (self.headers.get('Host') != host or
+                self.headers.get('Sec-Fetch-Site') not in (None, 'same-origin') or
+                self.headers.get('Origin') not in (None, 'http://' + host)):
+            return self.send_json(403, {'error': '挂件仅供本机工作台使用。'})
+        if name is None:
+            still = avatar_file('avatar.png')
+            motion = avatar_file('avatar.apng') if still else None
+            return self.send_json(200, {'available': still is not None,
+                'still': './api/ark-pet/avatar.png' if still else None,
+                'motion': './api/ark-pet/avatar.apng' if motion else None})
+        asset = avatar_file(name)
+        if asset is None:
+            return self.send_error(404)
+        try:
+            source = asset.open('rb')
+        except OSError:
+            return self.send_error(404)
+        with source:
+            self.send_response(200)
+            self.send_header('Content-Type', AVATAR_FILES[name])
+            self.send_header('Content-Length', str(os.fstat(source.fileno()).st_size))
+            self.send_header('Cross-Origin-Resource-Policy', 'same-origin')
+            self.send_header('X-Content-Type-Options', 'nosniff')
+            self.end_headers()
+            try:
+                self.copyfile(source, self.wfile)
+            except ConnectionError:
+                # Switching to still/off or closing the tab can cancel the APNG fetch.
+                pass
+
     def do_GET(self):
+        if self.path == '/api/ark-pet/avatar':
+            return self.serve_ark_pet_avatar()
+        if self.path in ('/api/ark-pet/avatar.png', '/api/ark-pet/avatar.apng'):
+            return self.serve_ark_pet_avatar(self.path.rsplit('/', 1)[1])
         if self.path == '/api/ark-pet':
             return self.handle_ark_pet('GET')
         if self.path in PROFILE_PATHS:

@@ -22,9 +22,9 @@
 
 保留内置《计算机网络教程（第2版）》。在「教材与模型」里添加 PDF、DOCX 或 TXT，页面会提取正文，分块，用本机 BGE-small q8 建索引，然后选中新教材。不同用户的私有教材索引用不同的 IndexedDB 保存；同一档案切换教材时，RAG 只使用当前选中的教材。新增 PDF 的引用显示文档名和页码，内置教材保留原页翻阅和插图。无文字层的 PDF 页支持尝试 Windows 简体中文 OCR；本轮没有实测 OCR。
 
-## 特蕾西娅桌宠（Windows，可选）
+## 特蕾西娅 · 工作台挂件
 
-- 启动扩展版后，在右上角点「桌宠 → 开启桌宠」。[Ark-Pets](https://github.com/isHarryh/Ark-Pets) 会在 **Windows 桌面**显示 [特蕾西娅 1554](https://github.com/isHarryh/Ark-Models/tree/40f15061a722e2d7afbc743c75d991b4db3c0203/models_enemies/1554_lrtsia)，不是浏览器里的一张图，也不是「魔王」的另一个模型。再次点按钮可关闭；也可从 Ark-Pets 托盘退出。关标签页不会退出桌宠，正常停止扩展服务会关闭它自己启动的实例，不影响另开的一套 Ark-Pets。
-- 桌宠默认关闭，不随开机启动，不置顶，也不把聊天或笔记传给它。不移动的低打扰配置不等于鼠标穿透；如需穿透，在 Ark-Pets 托盘开启「透明模式」。
-- 换电脑或者页面显示「尚未准备」时，双击 [准备特蕾西娅桌宠.bat](<准备特蕾西娅桌宠.bat>)。准备过程联网下载并校验 [v3.14.0 官方 Windows 便携包](https://github.com/isHarryh/Ark-Pets/releases/tag/v3.14.0)（约 85 MiB）和这一套角色文件；不会运行安装程序。准备好后可以离线开关桌宠，不需要它来加载模型或运行问答。
-- 便携程序、角色素材和日志只留在扩展目录的 `local_data/ark-pets`。没有把第三方二进制或角色素材打入 Git 或课程提交包。Ark-Pets 引擎为 GPL-3.0；游戏素材属鹰角网络，按 [Ark-Models 的版权声明](https://github.com/isHarryh/Ark-Models/blob/main/README.md#版权声明)仅用于本机非商业演示。
+- [启动扩展版](<启动扩展版.bat>) 后，[特蕾西娅 1554](https://github.com/isHarryh/Ark-Models/tree/40f15061a722e2d7afbc743c75d991b4db3c0203/models_enemies/1554_lrtsia)直接显示在 `8021` 工作台。宽屏空对话显示完整角色；有消息或窗口较窄时，收进顶栏，不挡对话和输入区。可在顶栏的特蕾西娅面板选动态、静态或隐藏；设置保存在当前浏览器。系统开启「减少动态效果」时只显示静态图。
+- 挂件播放的是从原始角色模型离线导出的 `C1_Idle` 完整待机片段。打开网页不会启动桌面程序，也不需要向量模型或问答模型就绪。若确实想放到 Windows 桌面，在同一面板展开「Windows 桌宠」后手动开启；它默认关闭、不置顶、不走动。需要鼠标穿透时用 Ark-Pets 托盘中的「透明模式」。
+- 换机若提示素材未准备，双击 [准备特蕾西娅桌宠.bat](<准备特蕾西娅桌宠.bat>)，然后刷新页面。首次准备需要 Windows 和 Python Pillow（缺少时可用 `python -m pip install Pillow` 安装），会校验并复用已下载的 [Ark-Pets v3.14.0 Windows 便携包](https://github.com/isHarryh/Ark-Pets/releases/tag/v3.14.0)、单一角色文件和 [Rhino 渲染辅助组件](https://github.com/mozilla/rhino/tree/Rhino1_7_15_Release)。准备后挂件完全离线。没有要运行的安装程序；只想准备 Windows 桌宠可运行 `python -m voice_qa_local.ark_pet_setup --native-only`。
+- 便携程序、角色文件、导出的 PNG/APNG 和日志均只留在扩展目录的 `local_data/ark-pets`，不进入 Git 或课程提交包。[Ark-Pets](https://github.com/isHarryh/Ark-Pets) 引擎为 GPL-3.0；游戏素材属鹰角网络，按 [Ark-Models 的版权声明](https://github.com/isHarryh/Ark-Models/blob/main/README.md#版权声明)仅在本机非商业演示。
