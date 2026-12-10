@@ -1,7 +1,9 @@
+import {mountArkPetStudyInteraction} from './ark-pet-interaction.mjs';
+
 const AVATAR_API = './api/ark-pet/avatar';
 const STILL_SOURCE = `${AVATAR_API}.png`;
 const MOTION_SOURCE = `${AVATAR_API}.apng`;
-const MODE_KEY = 'expansion1.ark-pet.avatar-mode';
+const MODE_KEY = 'expansion1.ark-pet.web-mode';
 const MODES = new Set(['auto', 'still', 'off']);
 
 const requestOptions = () => ({
@@ -22,11 +24,9 @@ export function mountArkPetUI(doc, view = doc.defaultView) {
   const modeSelect = byId('arkPetMode');
   const status = byId('arkPetStatus');
   const recheck = byId('arkPetRecheck');
-  const nativePanel = byId('arkPetNative');
-  const nativeButton = byId('arkPetNativeToggle');
-  const nativeStatus = byId('arkPetNativeStatus');
   if (![view, panel, tools, badge, art, welcome, chatBox, settingsLabel, still, motion, modeSelect,
-        status, recheck, nativePanel, nativeButton, nativeStatus].every(Boolean)) return;
+        status, recheck].every(Boolean)) return;
+  const study = mountArkPetStudyInteraction(doc, view);
 
   let mode = 'auto';
   try {
@@ -88,6 +88,7 @@ export function mountArkPetUI(doc, view = doc.defaultView) {
     if (art.parentNode !== dock) dock.prepend(art);
     recheck.hidden = mode === 'off' || !(assets === 'missing' || assets === 'error' || stillFailed);
     setText(status, statusText());
+    study?.setVisible(visible);
   }
 
   async function checkAssets() {
@@ -154,54 +155,13 @@ export function mountArkPetUI(doc, view = doc.defaultView) {
   new view.MutationObserver(render).observe(chatBox, {childList: true});
   doc.addEventListener('visibilitychange', render);
 
-  let nativeRunning = false, nativeAvailable = false, nativePending = false;
-  async function syncNative(action) {
-    if (nativePending) return;
-    nativePending = true;
-    nativeButton.setAttribute('aria-disabled', 'true');
-    try {
-      const options = requestOptions();
-      if (action) Object.assign(options, {
-        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({action})
-      });
-      const response = await view.fetch('./api/ark-pet', options);
-      const result = await response.json();
-      if (!response.ok) {
-        setText(nativeStatus, result.error || 'Windows 桌宠操作暂不可用。');
-        return;
-      }
-      nativeAvailable = result.available === true;
-      nativeRunning = result.running === true;
-      setText(nativeStatus, result.message || 'Windows 桌宠状态已更新。');
-    } catch (error) {
-      setText(nativeStatus, error.name === 'TimeoutError' ? 'Windows 桌宠响应超时。' : 'Windows 桌宠暂不可用，请收起后重新展开检查。');
-    } finally {
-      nativePending = false;
-      nativeButton.removeAttribute('aria-disabled');
-      nativeButton.disabled = !nativeAvailable && !nativeRunning;
-      setText(nativeButton, nativeRunning ? '关闭 Windows 桌宠' : '启动 Windows 桌宠');
-    }
-  }
-
-  panel.addEventListener('toggle', () => {
-    if (panel.open) tools.open = false;
-    else nativePanel.open = false;
-  });
+  panel.addEventListener('toggle', () => { if (panel.open) tools.open = false; });
   tools.addEventListener('toggle', () => { if (tools.open) panel.open = false; });
-  nativePanel.addEventListener('toggle', () => {
-    if (panel.open && nativePanel.open) void syncNative();
-  });
-  nativeButton.addEventListener('click', () => {
-    if (panel.open && nativePanel.open && !nativeButton.disabled) {
-      void syncNative(nativeRunning ? 'hide' : 'show');
-    }
-  });
   panel.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || !panel.open) return;
     event.preventDefault();
-    const disclosure = nativePanel.open && nativePanel.contains(event.target) ? nativePanel : panel;
-    disclosure.open = false;
-    disclosure.querySelector('summary').focus();
+    panel.open = false;
+    panel.querySelector('summary').focus();
   });
   doc.addEventListener('click', event => {
     if (panel.open && !panel.contains(event.target)) panel.open = false;

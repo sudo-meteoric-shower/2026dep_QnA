@@ -1,7 +1,7 @@
-"""Prepare the optional Windows Ark-Pets Theresa pet without running it.
+"""Prepare the web-only Theresa avatar using Ark-Pets' local rendering libraries.
 
 Run ``python -m voice_qa_local.ark_pet_setup`` from the project root. The
-portable runtime, single model, and settings live under ignored local_data.
+portable runtime, model and generated images stay under ignored local_data.
 """
 
 from __future__ import annotations
@@ -16,7 +16,6 @@ import sys
 import tempfile
 import urllib.request
 import zipfile
-from dataclasses import dataclass
 from pathlib import Path
 
 
@@ -41,7 +40,6 @@ MODEL_FILES = {
 MODEL_ASSET_LIST = {ext: f"{MODEL_STEM}{ext}" for ext in MODEL_FILES}
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 INSTALL_ROOT = PROJECT_ROOT / "local_data" / "ark-pets"
-CONFIG_NAME = "theresa-config.json"
 MANIFEST_NAME = "voice-qa-sources.json"
 _SETUP_HINT = "Run python -m voice_qa_local.ark_pet_setup from the project root."
 _CHUNK = 1024 * 1024
@@ -54,17 +52,6 @@ _WINDOWS_RESERVED = {
 
 class ArkPetSetupError(RuntimeError):
     """The optional portable pet is not ready or could not be prepared."""
-
-
-@dataclass(frozen=True)
-class ArkPetLaunch:
-    executable: Path
-    config: Path
-    cwd: Path
-
-    @property
-    def command(self) -> list[str]:
-        return [str(self.executable), "--direct-start", "--config", str(self.config)]
 
 
 def _exists(path: Path) -> bool:
@@ -155,76 +142,6 @@ def _verify_file(path: Path, size: int, sha256: str) -> None:
         raise ArkPetSetupError(f"SHA-256 verification failed for {path}")
 
 
-def _model_index() -> dict:
-    # Single entry derived from Ark-Models' pinned models_data.json, with other
-    # storage roots, tags, and model entries removed.
-    return {
-        "storageDirectory": {"Enemy": "models_enemies"},
-        "sortTags": {"Enemy": "敌人", "EnemyBoss": "领袖敌人"},
-        "gameDataVersionDescription": "Producer: ArkUnpacker 5\nDate: 2026-12-04\n",
-        "gameDataServerRegion": "zh_CN",
-        "arkPetsCompatibility": [2, 2, 0],
-        "data": {
-            MODEL_KEY: {
-                "assetId": MODEL_STEM,
-                "type": "Enemy",
-                "style": None,
-                "name": MODEL_LABEL,
-                "appellation": None,
-                "skinGroupId": "EnemyBoss",
-                "skinGroupName": "领袖敌人",
-                "sortTags": ["Enemy", "EnemyBoss"],
-                "assetList": MODEL_ASSET_LIST,
-            }
-        },
-    }
-
-
-def _dedicated_config(cwd: Path) -> dict:
-    # Read the v3.14.0 defaults directly from the verified runtime JAR (same
-    # bytes as assets/ArkPetsConfigDefault.json), not from the user's config.
-    for jar in sorted((cwd / "app").glob("*.jar")):
-        with zipfile.ZipFile(jar) as package:
-            try:
-                config = json.loads(package.read("ArkPetsConfigDefault.json"))
-            except KeyError:
-                continue
-        config.update({
-            "character_asset": MODEL_DIRECTORY,
-            "character_files": MODEL_ASSET_LIST,
-            "character_label": MODEL_LABEL,
-            "behavior_allow_interact": False,
-            "behavior_allow_sit": False,
-            "behavior_allow_special": False,
-            "behavior_allow_walk": False,
-            "behavior_direction_switching": 0,
-            "behavior_do_peer_repulsion": False,
-            "display_fps": 30,
-            "eco_mode": True,
-            "enable_telemetry": False,
-            "window_style_toolwindow": True,
-            "window_style_topmost": False,
-        })
-        return config
-    raise ArkPetSetupError("The portable Ark-Pets JAR is missing its default config.")
-
-
-def _validate_config(path: Path) -> None:
-    if path.is_symlink():
-        raise ArkPetSetupError(f"Refusing a redirected config: {path}")
-    config = _json(path)
-    if (
-        config.get("character_asset") != MODEL_DIRECTORY
-        or config.get("character_files") != MODEL_ASSET_LIST
-        or config.get("character_label") != MODEL_LABEL
-        or config.get("enable_telemetry") is not False
-    ):
-        raise ArkPetSetupError(
-            f"Existing dedicated config must select Theresa and disable telemetry: {path}. "
-            "It was not overwritten."
-        )
-
-
 def _check_runtime(cwd: Path, executable: Path) -> None:
     binaries = (executable, cwd / "app" / "ArkPets.cfg", cwd / "runtime" / "bin" / "server" / "jvm.dll")
     for path in binaries:
@@ -252,34 +169,12 @@ def _installed_executable(portable: Path) -> Path:
     return exe
 
 
-def _check_model(cwd: Path, *, verify_hashes: bool) -> None:
+def _check_model(cwd: Path) -> None:
     model_dir = cwd / MODEL_DIRECTORY
     if model_dir.resolve() != model_dir:
         raise ArkPetSetupError(f"Refusing a redirected Theresa model directory: {model_dir}")
     for ext, (size, digest) in MODEL_FILES.items():
-        path = model_dir / MODEL_ASSET_LIST[ext]
-        if verify_hashes:
-            _verify_file(path, size, digest)
-        elif path.is_symlink() or not path.is_file() or path.stat().st_size != size:
-            raise ArkPetSetupError(f"Missing or incorrect-size Theresa model file: {path}")
-    index = _json(cwd / "models_data.json")
-    if index != _model_index():
-        raise ArkPetSetupError(f"Missing or unexpected Theresa model index: {cwd / 'models_data.json'}")
-
-
-def get_ark_pet_launch() -> ArkPetLaunch:
-    """Return the local launch command without network access or changing files."""
-    try:
-        _check_local_root()
-        exe = _installed_executable(INSTALL_ROOT / RELEASE_NAME)
-        config = INSTALL_ROOT / CONFIG_NAME
-        _validate_config(config)
-        _check_model(exe.parent, verify_hashes=False)
-        return ArkPetLaunch(exe, config, exe.parent)
-    except (OSError, ValueError, RuntimeError) as exc:
-        if isinstance(exc, ArkPetSetupError):
-            raise
-        raise ArkPetSetupError(f"Cannot read the portable Ark-Pets installation: {exc}. {_SETUP_HINT}") from exc
+        _verify_file(model_dir / MODEL_ASSET_LIST[ext], size, digest)
 
 
 def _prepare_portable(portable: Path, stage: Path) -> Path:
@@ -304,7 +199,6 @@ def _prepare_portable(portable: Path, stage: Path) -> Path:
     for ext, (size, digest) in MODEL_FILES.items():
         name = MODEL_ASSET_LIST[ext]
         _download(f"{MODEL_RAW}/{MODEL_DIRECTORY}/{name}", model_dir / name, size, digest)
-    _write_new_json(exe.parent / "models_data.json", _model_index())
     rel_exe = exe.relative_to(unpacked)
     _write_new_json(unpacked / MANIFEST_NAME, {
         "windows_executable": rel_exe.as_posix(),
@@ -331,28 +225,19 @@ def _prepare_portable(portable: Path, stage: Path) -> Path:
     return portable / rel_exe
 
 
-def prepare_ark_pet() -> ArkPetLaunch:
-    """Verify or prepare the pinned portable release, without launching it."""
+def prepare_ark_pet() -> Path:
+    """Verify the pinned runtime and model and return their local directory."""
     try:
         _check_local_root()
         INSTALL_ROOT.mkdir(parents=True, exist_ok=True)
-        config = INSTALL_ROOT / CONFIG_NAME
-        if _exists(config):
-            _validate_config(config)
         portable = INSTALL_ROOT / RELEASE_NAME
         if _exists(portable):
             exe = _installed_executable(portable)
         else:
             with tempfile.TemporaryDirectory(prefix=".setup-", dir=INSTALL_ROOT) as folder:
                 exe = _prepare_portable(portable, Path(folder))
-        _check_model(exe.parent, verify_hashes=True)
-        if not _exists(config):
-            try:
-                _write_new_json(config, _dedicated_config(exe.parent))
-            except FileExistsError:
-                # A concurrently created, valid dedicated config belongs to the user.
-                pass
-        return get_ark_pet_launch()
+        _check_model(exe.parent)
+        return exe.parent
     except (OSError, ValueError, RuntimeError, zipfile.BadZipFile) as exc:
         if isinstance(exc, ArkPetSetupError):
             raise
@@ -360,27 +245,24 @@ def prepare_ark_pet() -> ArkPetLaunch:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description='准备本机的特蕾西娅挂件和可选 Windows 桌宠。')
-    options = parser.add_mutually_exclusive_group()
-    options.add_argument('--native-only', action='store_true', help='只准备 Windows 便携程序，不生成网页挂件')
-    options.add_argument('--refresh-avatar', action='store_true', help='重新生成网页挂件文件')
+    parser = argparse.ArgumentParser(description='准备仅在工作台网页内显示的特蕾西娅挂件。')
+    parser.add_argument('--refresh-avatar', action='store_true', help='重新生成网页挂件文件')
     args = parser.parse_args()
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, 'reconfigure'):
             stream.reconfigure(encoding='utf-8', errors='backslashreplace')
     try:
-        launch = prepare_ark_pet()
+        runtime = prepare_ark_pet()
     except ArkPetSetupError as exc:
         print(exc, file=sys.stderr)
         return 1
-    print(f'已准备 Ark-Pets {VERSION}（{MODEL_LABEL}），不会自动启动 Windows 桌宠。', flush=True)
-    if not args.native_only:
-        from .ark_pet_avatar import AvatarError, prepare_avatar
-        try:
-            print(f'工作台挂件：{prepare_avatar(launch, force=args.refresh_avatar)}')
-        except AvatarError as exc:
-            print(exc, file=sys.stderr)
-            return 1
+    print(f'已校验 Ark-Pets {VERSION} 渲染组件和{MODEL_LABEL}素材。', flush=True)
+    from .ark_pet_avatar import AvatarError, prepare_avatar
+    try:
+        print(f'工作台网页挂件：{prepare_avatar(runtime, force=args.refresh_avatar)}')
+    except AvatarError as exc:
+        print(exc, file=sys.stderr)
+        return 1
     return 0
 
 

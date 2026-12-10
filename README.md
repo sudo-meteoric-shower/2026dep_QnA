@@ -4,9 +4,9 @@
 | --- | --- | --- |
 | 原 200 token 演示版 | [启动3.5 GPU.bat](<../version1/voice_qa_local/启动3.5 GPU.bat>) | `8001`，原入口不变 |
 | 新工作台 `expansion1` | 本目录的 [启动扩展版.bat](<启动扩展版.bat>) | [8021 工作台](http://127.0.0.1:8021/voice_qa_assistant_local.html?backend=vulkan&mic=array) |
-| 早期界面原型 `expansion_ui` | 有[同名启动脚本](<../expansion_ui/启动扩展版.bat>)，只保留参考 | `8011`，不是新版 |
+| 早期界面原型 `expansion_ui` | 已按要求删除，不再使用 | 原 `8011`，已停止 |
 
-双击本目录的扩展启动器会打开独立 Edge 窗口，标题和左栏版本标记可核对 `expansion1`。请保留启动的控制台；关闭后，旧标签页不会自动恢复服务。手动打开请用上述 `127.0.0.1` 地址，不要改成 `localhost`。保持 `expansion1` 与 `version1` 同级：扩展版只读复用原模型、教材索引和扫描页，不共享端口、浏览器配置或可写数据。`expansion_ui` 有早期三栏历史和教材库，不含新版账号和 SQLite 记忆；它的数据不会自动迁到 `expansion1`。旧原型不必启动，也没有被覆盖。两边不要同时加载 Vulkan 4B 模型。
+双击本目录的扩展启动器会打开独立 Edge 窗口，标题和左栏版本标记可核对 `expansion1`。请保留启动的控制台；关闭后，旧标签页不会自动恢复服务。手动打开请用上述 `127.0.0.1` 地址，不要改成 `localhost`。保持 `expansion1` 与 `version1` 同级：扩展版只读复用原模型、教材索引和扫描页，不共享端口、浏览器配置或可写数据。旧原型的数据从未自动迁到 `expansion1`。正式演示和扩展版不要同时加载 Vulkan 4B 模型。
 
 ## 界面
 
@@ -23,11 +23,9 @@
 
 保留内置《计算机网络教程（第2版）》。在「教材与模型」里添加 PDF、DOCX 或 TXT，页面会提取正文，分块，用本机 BGE-small q8 建索引，然后选中新教材。不同用户的私有教材索引用不同的 IndexedDB 保存；同一档案切换教材时，RAG 只使用当前选中的教材。新增 PDF 的引用显示文档名和页码，内置教材保留原页翻阅和插图。无文字层的 PDF 页支持尝试 Windows 简体中文 OCR；本轮没有实测 OCR。
 
-## 特蕾西娅 · 可选工作台挂件
+## 小特 · 网页问答陪伴
 
-本机已关闭工作台挂件和 Windows 桌宠。`local_data/ark-pets/disabled.flag` 存在时，工作台不显示挂件或设置入口，服务也拒绝启动桌面小窗。素材保留；下述操作只适用于启用该功能的环境。
-
-- [启动扩展版](<启动扩展版.bat>) 后，[特蕾西娅 1554](https://github.com/isHarryh/Ark-Models/tree/40f15061a722e2d7afbc743c75d991b4db3c0203/models_enemies/1554_lrtsia)直接显示在 `8021` 工作台。宽屏空对话显示完整角色；有消息或窗口较窄时，收进顶栏，不挡对话和输入区。可在顶栏的特蕾西娅面板选动态、静态或隐藏；设置保存在当前浏览器。系统开启「减少动态效果」时只显示静态图。
-- 挂件播放的是从原始角色模型离线导出的 `C1_Idle` 完整待机片段。打开网页不会启动桌面程序，也不需要向量模型或问答模型就绪。若确实想放到 Windows 桌面，在同一面板展开「Windows 桌宠」后手动开启；它默认关闭、不置顶、不走动。需要鼠标穿透时用 Ark-Pets 托盘中的「透明模式」。
-- 换机若提示素材未准备，双击 [准备特蕾西娅桌宠.bat](<准备特蕾西娅桌宠.bat>)，然后刷新页面。首次准备需要 Windows 和 Python Pillow（缺少时可用 `python -m pip install Pillow` 安装），会校验并复用已下载的 [Ark-Pets v3.14.0 Windows 便携包](https://github.com/isHarryh/Ark-Pets/releases/tag/v3.14.0)、单一角色文件和 [Rhino 渲染辅助组件](https://github.com/mozilla/rhino/tree/Rhino1_7_15_Release)。准备后挂件完全离线。没有要运行的安装程序；只想准备 Windows 桌宠可运行 `python -m voice_qa_local.ark_pet_setup --native-only`。
+- [启动扩展版](<启动扩展版.bat>) 后，[特蕾西娅 1554](https://github.com/isHarryh/Ark-Models/tree/40f15061a722e2d7afbc743c75d991b4db3c0203/models_enemies/1554_lrtsia)只在 `8021` **网页内**显示。宽屏空对话显示完整角色；有消息或窗口较窄时，收进顶栏，不挡对话和输入区。顶栏面板可选动效、静态或隐藏，设置随浏览器保存。系统开启「减少动态效果」时显示静态图。
+- 点顶栏小特可获得一个开场提问建议。完成一轮问答后，最后一条回答下方会按这轮话题出现「抓住要点」「看个例子」「试一道自测」。选择后只填入输入框，可编辑再发送；已有或正在编辑的草稿不会被覆盖。切换对话时重新使用当前对话，等待模型回答时不显示旧建议。小特自己不调用模型、不自动发送，也不额外保存你的问题。
+- 挂件使用离线导出的 `C1_Idle` 待机片段，打开页面不需要启动或安装 Windows 桌宠，旧的桌面启动入口已移除。换机若提示素材未准备，双击 [准备特蕾西娅桌宠.bat](<准备特蕾西娅桌宠.bat>) 后刷新；脚本只离线生成网页使用的文件（首次要校验下载）。它使用 [Ark-Pets v3.14.0](https://github.com/isHarryh/Ark-Pets/releases/tag/v3.14.0) 中的渲染库、[Rhino 辅助组件](https://github.com/mozilla/rhino/tree/Rhino1_7_15_Release)及 Python Pillow，不启动桌宠进程。
 - 便携程序、角色文件、导出的 PNG/APNG 和日志均只留在扩展目录的 `local_data/ark-pets`，不进入 Git 或课程提交包。[Ark-Pets](https://github.com/isHarryh/Ark-Pets) 引擎为 GPL-3.0；游戏素材属鹰角网络，按 [Ark-Models 的版权声明](https://github.com/isHarryh/Ark-Models/blob/main/README.md#版权声明)仅在本机非商业演示。

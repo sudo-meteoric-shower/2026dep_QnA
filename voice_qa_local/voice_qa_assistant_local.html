@@ -83,7 +83,7 @@
           </div>
           <div class="studio-top-actions">
             <details id="arkPetPanel" class="studio-drawer" hidden>
-              <summary class="studio-drawer-toggle ark-pet-trigger" aria-label="特蕾西娅陪伴设置" title="特蕾西娅陪伴设置">
+              <summary class="studio-drawer-toggle ark-pet-trigger" aria-label="小特：问答陪伴与显示设置" title="小特：问答陪伴与显示设置">
                 <span id="arkPetBadge" class="ark-pet-badge" aria-hidden="true" hidden>
                   <span id="arkPetArt" class="ark-pet-art">
                     <img id="arkPetStill" alt="" decoding="async">
@@ -105,12 +105,7 @@
                 </div>
                 <p id="arkPetStatus" role="status">正在检查本地素材…</p>
                 <button id="arkPetRecheck" class="studio-tool" type="button" hidden>重新检查素材</button>
-                <details id="arkPetNative" class="ark-pet-native">
-                  <summary>Windows 桌宠</summary>
-                  <p>在网页外另开桌面小窗，仅手动启动。</p>
-                  <p id="arkPetNativeStatus" role="status">等待检查本机桌宠。</p>
-                  <button id="arkPetNativeToggle" class="studio-tool" type="button" disabled>启动 Windows 桌宠</button>
-                </details>
+                <section id="arkPetStudyDrawer" class="ark-pet-study ark-pet-study-drawer" aria-label="小特的问答建议" hidden></section>
               </section>
             </details>
             <details id="workspaceTools" class="studio-drawer">
@@ -871,7 +866,10 @@
       if(m.type==='answer-delta'){onAnswerDelta(m.text);return;}
       if(m.type==='answer'){onAnswer(m.text,m.sources,m.usedRag);return;}
       if(m.type==='error'){
-        if(m.stage==='generate'){generating=false;if(lastTurn?.edit)lastTurn.edit.disabled=false;}
+        if(m.stage==='generate'){
+          generating=false;if(lastTurn?.edit)lastTurn.edit.disabled=false;
+          updatePetStudy({phase:'error'});
+        }
         if(m.stage==='transcribe'){
           if(m.id!==activeTranscript) return;
           activeTranscript=null;
@@ -971,12 +969,27 @@
       catch(error){$('libraryStatus').textContent=error.message;}
       finally{$('addTextbook').disabled=$('dropZone').disabled=false;}
     }
+    function updatePetStudy(detail={}){
+      document.dispatchEvent(new CustomEvent('ark-pet-study',{detail}));
+    }
+    function petStudyForAnswer(question,text,sources,usedRag,anchor){
+      const hasAnswer=typeof text==='string'&&Boolean(text.trim())&&text!=='（空答案）';
+      updatePetStudy({phase:hasAnswer?'answer':'error',hasAnswer,question,anchor,
+        citationCount:usedRag&&Array.isArray(sources)?sources.length:0});
+    }
     function restoreConversation(session){
       resetChatView();
       $('conversationHeading').textContent=session?.title||'新对话';
-      for(const item of session?.turns||[]){
+      const turns=session?.turns||[];
+      let latestCard=null;
+      for(const item of turns){
         addUser(item.question);
-        if(item.text){addAnswer(item.text,item.sources,item.usedRag);currentAnswer=item.text;}
+        latestCard=item.text?addAnswer(item.text,item.sources,item.usedRag):null;
+        if(item.text)currentAnswer=item.text;
+      }
+      if(latestCard){
+        const latest=turns.at(-1);
+        petStudyForAnswer(latest.question,latest.text,latest.sources,latest.usedRag,latestCard);
       }
     }
     async function setupWorkspace(){
@@ -1306,7 +1319,7 @@
         const edit=document.createElement('button');edit.type='button';edit.className='ml-2 text-xs text-blue-700 underline';
         edit.textContent='修改并重问';edit.onclick=editLastVoice;edit.disabled=true;lastTurn.user.append(edit);lastTurn.edit=edit;
       }
-      generating=true;doGenerate(q);
+      generating=true;updatePetStudy({phase:'pending'});doGenerate(q);
     }
     function doGenerate(q){
       if($('ragToggle').checked&&state.emb==='ready'&&state.bookCount)pipe(3,'active');
@@ -1335,9 +1348,10 @@
     function onAnswer(text,sources,usedRag){
       pipe(3,'done');pipe(4,'done');currentAnswer=text||'（空答案）';
       const sw=$('streamWrap');if(sw)sw.remove(); // 移除流式临时气泡，用清洗后的正式答案替换
-      addAnswer(currentAnswer,sources||[],usedRag);
+      const card=addAnswer(currentAnswer,sources||[],usedRag);
       conversationHistory?.answer({text:currentAnswer,sources:sources||[],usedRag});
-      generating=false;if(lastTurn){lastTurn.answer=chatBox.lastElementChild;if(lastTurn.edit)lastTurn.edit.disabled=false;}
+      generating=false;if(lastTurn){lastTurn.answer=card;if(lastTurn.edit)lastTurn.edit.disabled=false;}
+      petStudyForAnswer(lastTurn?.q,text,sources,usedRag,card);
       $('latencyText').textContent=((performance.now()-window._t0)/1000).toFixed(1)+'s';
       setStatus('待机','bg-green-50 text-green-600');
     }
@@ -1420,6 +1434,7 @@
         link.append(img,label);figure.append(link);citations.before(figure);
       }
       chatBox.appendChild(d);chatBox.scrollTop=chatBox.scrollHeight;
+      return d;
     }
     const speech=window.speechSynthesis;
     let speechTurn=0, speechAudio=null, speechRequest=null;
@@ -1519,6 +1534,7 @@
       $('micHint').textContent='点击录音，再次点击结束（≤20s）';
       chatBox.innerHTML='<div id="emptyHint" class="studio-welcome"><span class="studio-welcome-mark" aria-hidden="true"><i class="fa-solid fa-wave-square"></i></span><h2>今天想学什么？</h2><p>输入问题或点击麦克风，也可在「教材与模型」中选择参考教材。</p></div>';
       $('questionInput').value='';$('latencyText').textContent='—';currentAnswer='';resetPipe();setStatus('待机','bg-green-50 text-green-600');
+      updatePetStudy();
     }
     document.addEventListener('DOMContentLoaded',()=>{
       if(location.protocol==='file:'){
@@ -1527,6 +1543,9 @@
         return;
       }
       configure();checkLocal();void setupWorkspace();
+      document.addEventListener('ark-pet-draft',event=>{
+        if(changingProfile||generating||revision||recording||openingMic||activeTranscript!==null||pendingVoiceDraft)event.preventDefault();
+      });
       $('questionInput').addEventListener('input',()=>{$('voiceTerms').replaceChildren();});
       $('newConversation').addEventListener('click',newWorkspaceConversation);
       const dz=$('dropZone'), input=$('fileInput');

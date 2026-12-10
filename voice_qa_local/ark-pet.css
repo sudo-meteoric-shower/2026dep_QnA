@@ -60,8 +60,17 @@
 .ark-pet-card p { margin-block: 5px; color: var(--studio-muted); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .ark-pet-options { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 9px; margin-block-start: 9px; font-size: 12px; }
 .ark-pet-options select { min-height: 32px; padding-inline: 7px; font-size: 12px; }
-.ark-pet-native { border-block-start: 1px solid var(--studio-line); margin-block-start: 10px; padding-block-start: 5px; }
-.ark-pet-native > summary { width: fit-content; padding-block: 4px; color: var(--studio-muted); font-size: 12px; cursor: pointer; }
+.ark-pet-study { color:#4d4056; font-size:12px; line-height:1.45; min-width:0; }
+.ark-pet-study-drawer { border-block-start:1px solid var(--studio-line); margin-block-start:10px; padding-block-start:7px; }
+.ark-pet-study-turn { align-self:flex-start; width:fit-content; max-width:100%; border:1px solid #e8ddec; background:#fcf8fd; border-radius:12px; padding:9px 11px; }
+.ark-pet-study .ark-pet-study-title { color:#735177; font-size:11px; font-weight:650; margin:0; }
+.ark-pet-study .ark-pet-study-message { margin:4px 0 6px; overflow-wrap:anywhere; }
+.ark-pet-study-actions { display:flex; flex-wrap:wrap; gap:6px; }
+.ark-pet-study-actions:empty, .ark-pet-study-hint:empty { display:none; }
+.ark-pet-study-action { color:#614169; border:1px solid #ddcde3; border-radius:14px; padding:4px 9px; background:#fff; font-size:12px; cursor:pointer; text-align:start; }
+.ark-pet-study-action:hover { background:#f5ebf6; }
+.ark-pet-study-action:focus-visible { outline:2px solid #906b98; outline-offset:2px; }
+.ark-pet-study .ark-pet-study-hint { color:#62445e; margin:6px 0 0; }
 .ark-pet-card button { margin-block-start: 4px; }
 .ark-pet-card button[aria-disabled='true'] { opacity: .58; cursor: wait; }
 

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {mountArkPetUI} from '../ark-pet-ui.mjs';
 
 const avatar = './api/ark-pet/avatar';
-const native = './api/ark-pet';
 const manifest = {available: true, still: `${avatar}.png`, motion: `${avatar}.apng`};
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const fire = (node, type) => node.dispatchEvent(new Event(type));
@@ -26,12 +25,10 @@ function start({assetResult = manifest, savedMode = null, spacious = false, redu
   const ids = {
     arkPetPanel: 'panel', workspaceTools: 'tools', arkPetBadge: 'badge', arkPetArt: 'art',
     arkPetWelcome: 'welcome', chatBox: 'chat', arkPetSettingsLabel: 'label', arkPetStill: 'still',
-    arkPetMotion: 'motion', arkPetMode: 'mode', arkPetStatus: 'status', arkPetRecheck: 'recheck',
-    arkPetNative: 'nativePanel', arkPetNativeToggle: 'nativeButton', arkPetNativeStatus: 'nativeStatus'
+    arkPetMotion: 'motion', arkPetMode: 'mode', arkPetStatus: 'status', arkPetRecheck: 'recheck'
   };
   const ui = Object.fromEntries(Object.values(ids).map(id => [id, new Element()]));
   ui.badge.prepend(ui.art);
-  ui.nativeButton.disabled = true;
   ui.chat.childElementCount = 1;
   ui.chat.firstElementChild = {id: 'emptyHint'};
   const doc = Object.assign(new EventTarget(), {hidden: false, getElementById: id => ui[ids[id]]});
@@ -39,7 +36,6 @@ function start({assetResult = manifest, savedMode = null, spacious = false, redu
   const spaciousQuery = Object.assign(new EventTarget(), {matches: spacious});
   const requests = [];
   let currentManifest = assetResult;
-  let running = false;
   let onChatChange;
   const mount = () => mountArkPetUI(doc, {
     localStorage: {getItem: () => savedMode, setItem: (_, value) => { savedMode = value; }},
@@ -50,9 +46,8 @@ function start({assetResult = manifest, savedMode = null, spacious = false, redu
       requests.push([url, options.method || 'GET', action]);
       assert.equal(options.mode, 'same-origin');
       assert.equal(options.redirect, 'error');
-      if (url === avatar) return {ok: true, json: () => currentManifest};
-      if (action) running = action === 'show';
-      return {ok: true, json: () => ({available: true, running})};
+      assert.equal(url, avatar, 'the browser never requests a desktop launcher');
+      return {ok: true, json: () => currentManifest};
     }
   });
   mount();
@@ -181,7 +176,7 @@ test('falls back to the still on animation failure and hides unrenderable stills
   assert.match(ui.status.textContent, /无法读取本地图像/);
 });
 
-test('keeps Windows launch explicitly separate and restores keyboard focus on Escape', async () => {
+test('companion settings do not call any launcher and restore keyboard focus on Escape', async () => {
   const ui = start();
   await flush();
   ui.tools.open = true;
@@ -189,16 +184,7 @@ test('keeps Windows launch explicitly separate and restores keyboard focus on Es
   fire(ui.panel, 'toggle');
   assert.equal(ui.tools.open, false);
   assert.equal(ui.requests.length, 1);
-  ui.nativePanel.open = true;
-  fire(ui.nativePanel, 'toggle');
-  await flush();
-  assert.deepEqual(ui.requests.at(-1), [native, 'GET', undefined]);
-  fire(ui.nativeButton, 'click');
-  await flush();
-  assert.deepEqual(ui.requests.at(-1), [native, 'POST', 'show']);
-  fire(ui.nativeButton, 'click');
-  await flush();
-  assert.deepEqual(ui.requests.at(-1), [native, 'POST', 'hide']);
+  assert.deepEqual(ui.requests, [[avatar, 'GET', undefined]]);
   ui.panel.dispatchEvent(Object.assign(new Event('keydown', {cancelable: true}), {key: 'Escape'}));
   assert.equal(ui.panel.open, false);
   assert.equal(ui.panel.summaryFocused, true);

@@ -127,7 +127,7 @@ def _pack(raw: Path, stage: Path, Image) -> None:
             raise AvatarError(f'生成的挂件图像未通过校验：{file.name}')
 
 
-def prepare_avatar(launch, *, force: bool = False) -> Path:
+def prepare_avatar(cwd: Path, *, force: bool = False) -> Path:
     if AVATAR_DIR.resolve() != AVATAR_DIR:
         raise AvatarError('拒绝写入重定向的挂件目录。')
     if not force and all(avatar_file(name) for name in AVATAR_FILES):
@@ -135,8 +135,7 @@ def prepare_avatar(launch, *, force: bool = False) -> Path:
     try:
         from PIL import Image
     except ImportError as error:
-        raise AvatarError('生成工作台挂件需要 Pillow（python -m pip install Pillow）；原生桌面模式不受影响。') from error
-    cwd = launch.cwd
+        raise AvatarError('生成工作台挂件需要 Pillow（python -m pip install Pillow）。') from error
     java = cwd / 'runtime' / 'bin' / 'java.exe'
     jar = cwd / 'app' / 'desktop-3.14.0.jar'
     model = cwd / 'models_enemies' / '1554_lrtsia' / 'enemy_1554_lrtsia'
@@ -156,7 +155,7 @@ def prepare_avatar(launch, *, force: bool = False) -> Path:
                                         stderr=subprocess.STDOUT, timeout=90, check=False,
                                         creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
             if result.returncode:
-                raise AvatarError('挂件渲染失败，请检查 avatar-export.log；Windows 桌宠仍可使用。')
+                raise AvatarError('挂件渲染失败，请检查 avatar-export.log；不会影响本地问答。')
             _pack(frames, stage, Image)
             AVATAR_DIR.mkdir(exist_ok=True)
             for name in AVATAR_FILES:
