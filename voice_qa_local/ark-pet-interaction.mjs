@@ -65,7 +65,14 @@ export function mountArkPetStudyInteraction(doc, view) {
       target.actions.replaceChildren(...options.map(option => {
         const button = create('button', 'ark-pet-study-action', option.label);
         button.type = 'button';
-        button.addEventListener('click', () => writeDraft(option.draft, target));
+        button.addEventListener('click', () => {
+          const subnet = option.id === 'quiz' && /子网|掩码|CIDR|广播地址/i.test(context.question || '');
+          if (subnet && !doc.dispatchEvent(new view.Event('ark-pet-subnet-practice', {cancelable:true}))) {
+            if (target.inDrawer) settings.open = false;
+            return;
+          }
+          writeDraft(option.draft, target);
+        });
         return button;
       }));
     }

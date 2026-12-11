@@ -65,6 +65,7 @@
           <a class="studio-back-to-chat studio-icon-button" href="#workspaceChat" aria-label="关闭历史记录，返回对话" title="返回对话"><i class="fa-solid fa-xmark" aria-hidden="true"></i></a>
         </div>
         <button id="newConversation" type="button" class="studio-new-chat"><i class="fa-regular fa-comment-dots" aria-hidden="true"></i> 开启新对话</button>
+        <button id="openSubnetPractice" type="button" class="studio-new-chat" disabled>子网练习与错题</button>
         <h2 id="historyHeading" class="studio-history-heading">对话历史</h2>
         <div id="conversationList" class="studio-list"></div>
         <p id="historyStatus" class="studio-status" aria-live="polite"></p>
@@ -258,6 +259,28 @@
   </div>
 
   <!-- ============ Worker：真实模型推理 + RAG 检索 ============ -->
+  <dialog id="subnetPractice" class="studio-practice" aria-labelledby="subnetTitle">
+    <header>
+      <h2 id="subnetTitle">IPv4 子网练习</h2>
+      <button id="closeSubnetPractice" type="button" class="studio-tool">关闭</button>
+    </header>
+    <p id="subnetQuestion"></p>
+    <form id="subnetAnswers" hidden>
+      <fieldset id="subnetFields">
+        <label>网络地址<input name="network" autocomplete="off" maxlength="32" required></label>
+        <label>广播地址<input name="broadcast" autocomplete="off" maxlength="32" required></label>
+        <label>可用主机数<input name="hosts" inputmode="numeric" autocomplete="off" maxlength="32" required></label>
+        <button type="submit" class="studio-tool primary">提交答案</button>
+      </fieldset>
+    </form>
+    <div id="subnetResult" aria-live="polite"></div>
+    <p id="subnetStatus" role="status"></p>
+    <button id="nextSubnet" type="button" class="studio-tool primary">开始练习</button>
+    <details id="subnetWrong">
+      <summary>错题本（最近 50 道）</summary>
+      <div id="subnetWrongList"></div>
+    </details>
+  </dialog>
   <script type="module" id="engine-src">
     import * as BookSearch from "./book-search.mjs";
     import * as Figures from "./book-figures.mjs";
@@ -994,8 +1017,9 @@
     }
     async function setupWorkspace(){
       try{
-        const [{mountProfiles},{createProfileChatStorage},{createChatHistory},{createBookLibrary}]=await Promise.all([
-          import('./profiles-ui.mjs'),import('./profile-chat-storage.mjs'),import('./chat-history.mjs'),import('./book-library.mjs')]);
+        const [{mountProfiles},{createProfileChatStorage},{createChatHistory},{createBookLibrary},{mountSubnetPractice}]=await Promise.all([
+          import('./profiles-ui.mjs'),import('./profile-chat-storage.mjs'),import('./chat-history.mjs'),import('./book-library.mjs'),import('./subnet-practice-ui.mjs')]);
+        const practice=mountSubnetPractice(document,{canOpen:()=>!changingProfile&&canChangeWorkspace()});
         const profiles=mountProfiles($('profilePanel'),{
           onProfileOperation:busy=>{changingProfile=busy;},
           async beforeProfileChange(next){
@@ -1007,6 +1031,7 @@
             return true;
           },
           async onProfileChange(profile,chat){
+            practice.setProfile(profile);
             textbookLibrary?.dispose();textbookLibrary=null;
             conversationHistory=null;chatStorage=null;
             window.activateLibraryBook(builtinMeta,null);displayActiveBook(builtinMeta);

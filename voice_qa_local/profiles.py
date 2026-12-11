@@ -6,6 +6,7 @@ response has a new session_token. Never include that token in the JSON body.
 """
 
 import hashlib
+import ipaddress
 import json
 import re
 import secrets
@@ -17,12 +18,16 @@ from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
 
+from subnet_practice import grade_question, new_question
+
 
 _PROFILE_METHODS = {
     "/api/profiles": {"GET", "POST"},
     "/api/profiles/current": {"GET", "POST"},
     "/api/profiles/memory": {"GET", "PUT", "DELETE"},
     "/api/profiles/chat": {"GET", "PUT"},
+    "/api/profiles/practice": {"GET", "POST"},
+    "/api/profiles/practice/answer": {"POST"},
 }
 PROFILE_PATHS = frozenset(_PROFILE_METHODS)
 MAX_REQUEST_BYTES = 8 * 1024 * 1024
@@ -57,6 +62,15 @@ CREATE TABLE IF NOT EXISTS profile_chats (
     revision INTEGER NOT NULL CHECK(revision > 0),
     snapshot TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS profile_subnet_practice (
+    id TEXT PRIMARY KEY NOT NULL,
+    profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    cidr TEXT NOT NULL,
+    result TEXT,
+    correct INTEGER CHECK(correct IN (0, 1)),
+    CHECK((result IS NULL) = (correct IS NULL))
+);
+CREATE INDEX IF NOT EXISTS profile_subnet_practice_owner ON profile_subnet_practice(profile_id);
 """
 
 
@@ -275,6 +289,74 @@ class ProfileStore:
         return {"profileId": profile_id, "revision": actual + 1, "snapshot": json.loads(encoded)}
 
 
+    @staticmethod
+    def _practice_view(row):
+        if row is None:
+            return None
+        return {"id": row["id"], "cidr": row["cidr"],
+                "result": json.loads(row["result"]) if row["result"] else None}
+
+    @staticmethod
+    def _latest_practice(db, profile_id):
+        return db.execute("""
+            SELECT id, cidr, result FROM profile_subnet_practice
+            WHERE profile_id = ? ORDER BY rowid DESC LIMIT 1
+        """, (profile_id,)).fetchone()
+
+    def get_practice(self, token):
+        with self._transaction() as db:
+            profile_id = self._require_current(db, token)
+            current = self._latest_practice(db, profile_id)
+            wrong = db.execute("""
+                SELECT id, cidr, result FROM profile_subnet_practice
+                WHERE profile_id = ? AND correct = 0 ORDER BY rowid DESC LIMIT 50
+            """, (profile_id,)).fetchall()
+            return {"profileId": profile_id, "current": self._practice_view(current),
+                    "wrong": [self._practice_view(row) for row in wrong]}
+
+    def start_practice(self, token, expected, previous_id):
+        expected = _profile_id(expected)
+        if previous_id is not None:
+            previous_id = _profile_id(previous_id)
+        with self._transaction(write=True) as db:
+            profile_id = self._require_current(db, token, expected)
+            latest = self._latest_practice(db, profile_id)
+            latest_id = latest["id"] if latest else None
+            if previous_id is not None and not db.execute("""
+                SELECT 1 FROM profile_subnet_practice WHERE id = ? AND profile_id = ? AND result IS NOT NULL
+            """, (previous_id, profile_id)).fetchone():
+                raise ProfileError(404, "practice_not_found", "找不到此档案已提交的练习。")
+            # Retried starts and tabs with an older view reuse the latest question.
+            if latest_id != previous_id or (latest is not None and latest["result"] is None):
+                return {"profileId": profile_id, "current": self._practice_view(latest)}
+            previous = ipaddress.IPv4Interface(latest["cidr"]) if latest else None
+            id_, cidr = str(uuid4()), new_question(previous)
+            db.execute("INSERT INTO profile_subnet_practice (id, profile_id, cidr) VALUES (?, ?, ?)",
+                       (id_, profile_id, cidr))
+            return {"profileId": profile_id, "current": {"id": id_, "cidr": cidr, "result": None}}
+
+    def submit_practice(self, token, expected, exercise_id, answers):
+        expected = _profile_id(expected)
+        exercise_id = _profile_id(exercise_id)
+        with self._transaction(write=True) as db:
+            profile_id = self._require_current(db, token, expected)
+            row = db.execute("""
+                SELECT id, cidr, result FROM profile_subnet_practice WHERE id = ? AND profile_id = ?
+            """, (exercise_id, profile_id)).fetchone()
+            if row is None:
+                raise ProfileError(404, "practice_not_found", "找不到此档案的练习。")
+            current = self._practice_view(row)
+            if current["result"] is None:
+                try:
+                    result = grade_question(row["cidr"], answers)
+                except ValueError as error:
+                    raise ProfileError(400, "invalid_answer", str(error)) from None
+                db.execute("UPDATE profile_subnet_practice SET result = ?, correct = ? WHERE id = ? AND profile_id = ?",
+                           (json.dumps(result, ensure_ascii=False), int(result["correct"]), exercise_id, profile_id))
+                current["result"] = result
+            return {"profileId": profile_id, "current": current}
+
+
 def dispatch_profiles(store, method, path, *, token=None, body=None):
     """Dispatch one decoded JSON request, or return None for non-profile paths."""
     if path not in PROFILE_PATHS:
@@ -310,6 +392,13 @@ def dispatch_profiles(store, method, path, *, token=None, body=None):
             if method == "PUT":
                 return ProfileResponse(200, store.save_chat(token, body.get("profileId"),
                                                             body.get("revision"), body.get("snapshot")))
+        elif path == "/api/profiles/practice":
+            if method == "GET":
+                return ProfileResponse(200, store.get_practice(token))
+            return ProfileResponse(200, store.start_practice(token, body.get("profileId"), body.get("previousId")))
+        elif path == "/api/profiles/practice/answer":
+            return ProfileResponse(200, store.submit_practice(token, body.get("profileId"),
+                                                               body.get("exerciseId"), body.get("answers")))
         raise ProfileError(405, "method_not_allowed", "档案接口不支持此请求方法。")
     except ProfileError as error:
         return ProfileResponse(error.status, error.body)

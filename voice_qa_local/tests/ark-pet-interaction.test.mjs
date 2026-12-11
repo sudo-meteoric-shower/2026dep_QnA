@@ -103,3 +103,18 @@ test('pending, failed, reset and hidden states remove old suggestions',()=>{
   assert.equal(drawer.children[2].children.length,1);
   assert.deepEqual(chat.children,[anchor]);
 });
+
+test('subnet self-test opens practice without touching the chat draft', () => {
+  const {doc, composer, chat, ui, complete} = mount();
+  let calls = 0;
+  doc.addEventListener('ark-pet-subnet-practice', event => {
+    calls++;
+    event.preventDefault();
+  });
+  ui.setVisible(true);
+  complete({question: '怎么根据子网掩码计算广播地址？'});
+  composer.value = '还在写的问题';
+  chat.children[1].children[2].children[2].click();
+  assert.equal(calls, 1);
+  assert.equal(composer.value, '还在写的问题');
+});
