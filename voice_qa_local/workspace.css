@@ -547,3 +547,7 @@
 #catalogBreadcrumb > :not(:first-child)::before { content:"/"; margin-inline:0 .45rem; color:#8793aa; }
 #catalogBreadcrumb [aria-current="page"] { color:#314160; font-weight:650; }
 #catalogHeading:focus-visible { outline:2px solid var(--studio-blue); outline-offset:3px; }
+
+/* Keep wide display equations scrollable within the answer card. */
+.studio-messages > .justify-start > div { min-width:0; }
+.answer-content .katex-display { overflow-x:auto; padding-block:.25em; }

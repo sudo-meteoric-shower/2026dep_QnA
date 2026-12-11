@@ -49,6 +49,9 @@
   </style>
   <link rel="stylesheet" href="./workspace.css">
   <link rel="stylesheet" href="./ark-pet.css">
+  <link rel="stylesheet" href="./vendor/katex/katex.min.css">
+  <script defer src="./vendor/katex/katex.min.js"></script>
+  <script defer src="./vendor/katex/auto-render.min.js"></script>
   <script type="module" src="./ark-pet-ui.mjs"></script>
 </head>
 <body class="studio-page">
@@ -668,7 +671,8 @@
           const retrievalText=context ? topic+"\n相关主题："+context : topic;
           const study=native && Study.studyPlan(topic,context);
           const calculation=native && !pet && m.useRag && calculationFor(topic);
-          let system=m.system, sources=[], evidence="", calculationGrounded=false;
+          const directSystem=native ? "用简体中文回答。先给出结论，按问题需要解释关键步骤和条件。只输出最终回答。" : m.system;
+          let system=directSystem, sources=[], evidence="", calculationGrounded=false;
           const bookRetrievalStart=performance.now();
           if(m.useRag && combinedBook && embed){
             const out=await embed("为这个句子生成表示以用于检索相关文章："+retrievalText,{pooling:"mean",normalize:true});
@@ -737,6 +741,8 @@
           const petTask=pet ? "学习主题："+topic+"\n任务："+pet.task : "";
           const petSystem="你是计算机网络学习助手。用简体中文完成用户指定的学习任务。给定教材片段时，以片段支持的事实为准；练习题和假设情境按任务生成，避免把它们说成原文。";
           if(pet)system=petSystem;
+          const mathInstruction=native ? " 数学公式用标准 LaTeX，行内用一对美元符号，独立公式用一对双美元符号，保持定界符成对。" : "";
+          system+=mathInstruction;
           const lesson=petTask||("问题："+topic+"\n"+ragInstruction(topic)+checked);
           const task=evidence ? evidence+"\n\n"+lesson : petTask||topic+"\n请用简体中文简明回答。";
           const guidance=!pet && evidence && native && (study.guide || Study.mechanismGuidance(topic));
@@ -776,7 +782,7 @@
           if(evidence && Figures.pureMiss(answer,topic)){
             evidence=""; sources=[]; answer=""; visible="";
             emit({type:"answer-restart",id:m.id});
-            generation=await generateReply([{role:"system",content:(pet?petSystem:m.system)+" 现在只按通用知识处理。实时天气、本机状态、私有资料实值和未看到的具体图表都不能猜；缺少数据就说明需要什么才能确认。"},
+            generation=await generateReply([{role:"system",content:(pet?petSystem:directSystem)+mathInstruction+" 现在只按通用知识处理。实时天气、本机状态、私有资料实值和未看到的具体图表都不能猜；缺少数据就说明需要什么才能确认。"},
               {role:"user",content:anchor+(petTask||topic)}]);
             answer=cleanAnswer(answer,generation?.finishReason);
           }
@@ -784,7 +790,7 @@
             answer=""; visible="";
             emit({type:"answer-restart",id:m.id});
             generation=await generateReply([
-              {role:"system",content:petSystem+" 只写一道新题，以问号结尾。省略任何讲解、提示和答案。"},
+              {role:"system",content:petSystem+mathInstruction+" 只写一道新题，以问号结尾。省略任何讲解、提示和答案。"},
               {role:"user",content:(evidence?evidence+"\n\n":"")+petTask}
             ]);
             answer=cleanAnswer(answer,generation?.finishReason);
@@ -1545,6 +1551,20 @@
       card.addEventListener('toggle',loadPages);
       return card;
     }
+    function renderAnswerText(target,text){
+      target.textContent=text;
+      if(!window.renderMathInElement)return;
+      window.renderMathInElement(target,{
+        delimiters:[
+          {left:'$$',right:'$$',display:true},
+          {left:'\\[',right:'\\]',display:true},
+          {left:'\\(',right:'\\)',display:false},
+          {left:'$',right:'$',display:false},
+        ],
+        trust:false,strict:"ignore",maxExpand:256,maxSize:12,
+        errorCallback:()=>{}
+      });
+    }
     function addAnswer(t,sources,usedRag){
       $('emptyHint')&&$('emptyHint').remove();
       const d=document.createElement('div');d.className='flex justify-start';
@@ -1553,8 +1573,9 @@
         srcHtml='<details class="mt-1.5 pt-1.5 border-t border-gray-200"><summary class="text-[9px] text-[#165DFF] cursor-pointer"><i class="fas fa-quote-left mr-1"></i>RAG 引用来源（'+sources.length+' 条）</summary></details>';
       }
       d.innerHTML='<div class="bg-gray-100 text-gray-800 text-[13px] leading-relaxed rounded-lg rounded-bl-sm px-3 py-2.5 max-w-[88%]">'+
-        (usedRag?'<span class="text-[9px] px-1 py-0.5 rounded bg-green-50 text-green-600 mr-1">RAG</span>':'<span class="text-[9px] px-1 mr-1 text-gray-500">模型直答</span>')+'<span class="whitespace-pre-line">'+escHtml(t)+'</span>'+
+        (usedRag?'<span class="text-[9px] px-1 py-0.5 rounded bg-green-50 text-green-600 mr-1">RAG</span>':'<span class="text-[9px] px-1 mr-1 text-gray-500">模型直答</span>')+'<span class="whitespace-pre-line answer-content"></span>'+
         srcHtml+'<div class="mt-1.5 pt-1.5 border-t border-gray-200"><button onclick="speakAnswer(this)" data-answer="'+escAttr(t)+'" class="text-[#165DFF] text-[9px]"><i class="fas fa-volume-up mr-1"></i>播报</button></div></div>';
+      renderAnswerText(d.querySelector('.answer-content'),t);
       const citations=d.querySelector('details');
       if(citations)for(const source of sources){
         citations.append(citationCard(source));

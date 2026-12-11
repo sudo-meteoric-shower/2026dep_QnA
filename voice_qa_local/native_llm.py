@@ -14,7 +14,7 @@ from urllib.request import ProxyHandler, Request, build_opener
 from model_layout import GGUF as MODEL, LLAMA_FILES, LLAMA_FOLDER, PREPARED_DIR, TRIALS, contains_files
 MODEL_BYTES = 2740937888
 MODEL_LABEL = "Qwen3.5-4B"
-DEFAULT_MAX_TOKENS = 200
+DEFAULT_MAX_TOKENS = 400
 
 
 def output_token_limit():

@@ -348,7 +348,7 @@ PAGE = "voice_qa_assistant_local.html"
 # Static assets are read from disk per request, while imported Python modules stay in memory.
 WORKSPACE_RUNTIME = {
     name: sha256((APP / name).read_bytes()).hexdigest()
-    for name in ("serve.py", "profiles.py", "study_templates.py", "subnet_practice.py")
+    for name in ("serve.py", "native_llm.py", "profiles.py", "study_templates.py", "subnet_practice.py")
 }
 ADDRESS = ("127.0.0.1", 8020)
 NATIVE_ADDRESS = ("127.0.0.1", 8021)
