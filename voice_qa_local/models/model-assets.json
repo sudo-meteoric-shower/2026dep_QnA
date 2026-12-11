@@ -1,0 +1,54 @@
+{
+  "qwen": {
+    "file": "Qwen3.5-4B-Q4_K_M.gguf",
+    "bytes": 2740937888,
+    "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
+    "urls": [
+      "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/720bb031aae5488eae5d6a78768e6d826662b2ae/Qwen3.5-4B-Q4_K_M.gguf",
+      "https://modelscope.cn/models/unsloth/Qwen3.5-4B-GGUF/resolve/master/Qwen3.5-4B-Q4_K_M.gguf"
+    ]
+  },
+  "llama": {
+    "file": "llama-b12854-bin-win-vulkan-x64.zip",
+    "bytes": 39408020,
+    "sha256": "64866c1c6d56d4ac9a9522061e6a0cc56b35bb7720649926f58b2afdb2571c94",
+    "urls": [
+      "https://github.com/ggml-org/llama.cpp/releases/download/b12854/llama-b12854-bin-win-vulkan-x64.zip"
+    ]
+  },
+  "asr": {
+    "file": "sherpa-onnx-funasr-nano-int8-2025-12-30.tar.bz2",
+    "bytes": 750635863,
+    "sha256": "c1e1bf4b31249e7f4b1af9c0e7682efa72aed939e04274cbc969ba3cb60a0c60",
+    "urls": [
+      "https://modelscope.cn/models/csukuangfj/asr-models/resolve/master/sherpa-onnx-funasr-nano-int8-2025-12-30.tar.bz2",
+      "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-funasr-nano-int8-2025-12-30.tar.bz2"
+    ]
+  },
+  "bge": {
+    "base": "https://huggingface.co/Xenova/bge-small-zh-v1.5/resolve/75c43b069aac4d136ba6bc1122f995fedcfd2781/",
+    "mirror": "https://modelscope.cn/models/Xenova/bge-small-zh-v1.5/resolve/master/",
+    "files": [
+      {
+        "file": "config.json",
+        "bytes": 716,
+        "sha256": "d4193ead3a810fd694fa8a31d7fc72fbaebc0668b603e398734bf2f6538ff42f"
+      },
+      {
+        "file": "tokenizer_config.json",
+        "bytes": 367,
+        "sha256": "e6f3b96db926a37d4039995fbf5ad17de158dfb8f6343d607e4dbaad18d75f5a"
+      },
+      {
+        "file": "tokenizer.json",
+        "bytes": 439125,
+        "sha256": "48cea5d44424912a6fd1ea647bf4fe50b55ab8b1e5879c3275f80e339e8fae26"
+      },
+      {
+        "file": "onnx/model_quantized.onnx",
+        "bytes": 24010842,
+        "sha256": "15b717c382bcb518ba457b93ea6850ede7f4f1cd8937454aa06972366cd19bcc"
+      }
+    ]
+  }
+}

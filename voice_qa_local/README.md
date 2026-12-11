@@ -4,7 +4,7 @@
 
 双击上一级的[启动扩展版.bat](../启动扩展版.bat)。它会在独立 Edge 窗口打开 `http://127.0.0.1:8021/voice_qa_assistant_local.html?backend=vulkan&mic=array`，并只监听本机。原 200 token 演示版仍由 `../version1/voice_qa_local/启动3.5 GPU.bat` 在 8001 提供，两边不要同时加载 4B 模型。
 
-保持 `expansion1` 与 `version1` 同级：本目录只读复用其 `models/`、`lib/transformers.min.js` 和 `book-index/`，并把模型请求映射到那里；可写数据（档案、对话、教材索引、日志）都在本目录的 `local_data`。`localhost` 不等于 `127.0.0.1`，档案和桌宠接口会拒绝前者。
+若同级已有 `version1`，本目录只读复用其 `models/`、`lib/transformers.min.js` 和 `book-index/`，并把模型请求映射到那里；可写数据（档案、对话、教材索引、日志）都在本目录的 `local_data`。`localhost` 不等于 `127.0.0.1`，档案和桌宠接口会拒绝前者。
 
 ## 已有功能
 
@@ -15,7 +15,7 @@
 
 ## 模型与索引
 
-模型文件沿用原机布局：`../version1/reproduction_check/private/model_trials/` 下放 llama.cpp Vulkan 运行器和 Qwen3.5-4B Q4_K_M；`../version1/voice_qa_local/models/` 放 BGE、Whisper。教材索引复用 `../version1/voice_qa_local/book-index/`，页图复用其 `reproduction_check/private`。换机时按原项目说明重建索引或整体复制。
+新电脑按 [模型下载与准备](models/README.md) 放置模型和 Windows Vulkan 运行器。已有同级 version1 时可复用模型、教材索引和原页。仅克隆本仓库时，可上传自己的教材建立索引。
 
 ## 本机验证
 

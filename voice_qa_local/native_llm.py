@@ -11,7 +11,7 @@ from pathlib import Path
 from urllib.error import URLError
 from urllib.request import ProxyHandler, Request, build_opener
 
-MODEL = "Qwen3.5-4B-Q4_K_M.gguf"
+from model_layout import GGUF as MODEL, LLAMA_FILES, LLAMA_FOLDER, PREPARED_DIR, TRIALS, contains_files
 MODEL_BYTES = 2740937888
 MODEL_LABEL = "Qwen3.5-4B"
 DEFAULT_MAX_TOKENS = 200
@@ -26,12 +26,15 @@ def output_token_limit():
 
 class NativeLLM:
     def __init__(self, project, model_project):
-        local = project / "reproduction_check" / "private" / "model_trials"
-        shared = model_project / "reproduction_check" / "private" / "model_trials"
-        self.runtime = Path(os.environ.get("VOICE_QA_LLAMA_SERVER") or
-                            shared / "llama-b12854-vulkan" / "llama-server.exe").resolve()
-        self.model = Path(os.environ.get("VOICE_QA_QWEN35_MODEL") or shared / "models" / MODEL).resolve()
-        self.log = local / "qwen35-web-vulkan.log"
+        local = project / PREPARED_DIR / TRIALS
+        shared = model_project / TRIALS
+        runtime = local / LLAMA_FOLDER if contains_files(local / LLAMA_FOLDER, LLAMA_FILES) else shared / LLAMA_FOLDER
+        model = local / "models" / MODEL
+        if not model.is_file() or model.stat().st_size != MODEL_BYTES:
+            model = shared / "models" / MODEL
+        self.runtime = Path(os.environ.get("VOICE_QA_LLAMA_SERVER") or runtime / "llama-server.exe").resolve()
+        self.model = Path(os.environ.get("VOICE_QA_QWEN35_MODEL") or model).resolve()
+        self.log = project / TRIALS / "qwen35-web-vulkan.log"
         self.max_tokens = output_token_limit()
         self.opener = build_opener(ProxyHandler({}))
         self.lock = threading.Lock()
