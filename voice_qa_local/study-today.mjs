@@ -1,10 +1,13 @@
+import {appendPracticeReview, readStudyResponse, StudyServiceError, verifyPracticeRecord} from './study-review.mjs';
+
 const API = '/api/profiles/today';
 
 export function mountStudyToday(doc, {canOpen} = {}) {
   const $=id=>doc.getElementById(id);
   const dialog=$('studyToday'), list=$('todayList'), status=$('todayStatus');
-  const goal=$('todayGoal'), form=$('todayGoalForm');
+  const goal=$('todayGoal'), form=$('todayGoalForm'), retry=$('todayRetry');
   let active=null, controller=null, snapshot=null, createKey=null;
+  let incompatible=false;
   function element(tag,value='') {
     const node=doc.createElement(tag);
     node.textContent=value;
@@ -32,10 +35,10 @@ export function mountStudyToday(doc, {canOpen} = {}) {
   }
   function draw() {
     $('openStudyToday').disabled=$('petStudyToday').disabled=!active;
-    $('todayAdd').disabled=goal.disabled=!!controller||!active;
+    $('todayAdd').disabled=goal.disabled=!!controller||!active||incompatible;
+    $('todayDate').textContent=snapshot?.today||'';
     list.replaceChildren();
     if(!snapshot)return;
-    $('todayDate').textContent=snapshot.today;
     if(snapshot.pending) {
       const row=taskLine('未完成的练习 · '+snapshot.pending.title);
       row.append(button('继续练习',()=>openPractice()));
@@ -49,10 +52,7 @@ export function mountStudyToday(doc, {canOpen} = {}) {
       const detail=element('details');
       detail.append(element('summary','题目、参考答案与错因'));
       detail.append(element('p',review.question));
-      for(const [key,check] of Object.entries(review.result.checks)) {
-        detail.append(element('p',review.fields[key]+'　'+check.submitted+'（正确答案 '+check.expected+'）'));
-        if(check.hint)detail.append(element('p',check.hint));
-      }
+      appendPracticeReview(doc,detail,review);
       detail.append(notes,button('保存错因笔记',async()=>{
         if(await change(review,'review','note',notes.value))setStatus('错因笔记已保存。');
       }));
@@ -72,19 +72,28 @@ export function mountStudyToday(doc, {canOpen} = {}) {
   async function request(method='GET',payload) {
     if(!active||controller)return false;
     const expected=active.id, own=new AbortController();
-    controller=own;setStatus('');$('todayAdd').disabled=goal.disabled=true;
+    controller=own;setStatus(method==='GET'?'正在读取今日任务…':'正在保存…');
+    retry.hidden=true;$('todayAdd').disabled=goal.disabled=true;
     for(const button of list.querySelectorAll('button'))button.disabled=true;
     try{
       const options={method,signal:own.signal};
       if(payload)Object.assign(options,{headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,profileId:expected})});
-      const response=await fetch(API,options), result=await response.json();
-      if(!response.ok)throw Error(result.message||'暂时无法访问今日任务。');
+      const result=await readStudyResponse(await fetch(API,options));
+      verifyPracticeRecord(result.pending);
+      result.reviews.forEach(verifyPracticeRecord);
       if(result.profileId!==expected)throw Error('当前档案已切换，请重新读取档案。');
       if(controller!==own)return false;
+      incompatible=false;
       snapshot=result;
+      setStatus('');
       return true;
     }catch(error){
-      if(controller===own)setStatus(error.message);
+      if(controller===own){
+        incompatible=error instanceof StudyServiceError;
+        if(incompatible)snapshot=null;
+        retry.hidden=false;
+        setStatus(error.message);
+      }
       return false;
     }finally{
       if(controller===own){controller=null;draw();}
@@ -100,9 +109,11 @@ export function mountStudyToday(doc, {canOpen} = {}) {
   $('openStudyToday').addEventListener('click',open);
   $('petStudyToday').addEventListener('click',open);
   $('closeStudyToday').addEventListener('click',()=>dialog.close());
+  retry.addEventListener('click',()=>{ void request(); });
   goal.addEventListener('input',()=>{createKey=null;});
   form.addEventListener('submit',async event=>{
     event.preventDefault();
+    if(incompatible)return;
     createKey ||= crypto.randomUUID();
     if(await request('POST',{title:goal.value,taskId:createKey})){
       form.reset();createKey=null;
@@ -113,7 +124,7 @@ export function mountStudyToday(doc, {canOpen} = {}) {
     setProfile(profile){
       if(active?.id===profile?.id)return;
       controller?.abort();controller=null;active=profile;snapshot=null;
-      createKey=null;form.reset();setStatus('');
+      createKey=null;incompatible=false;retry.hidden=true;form.reset();setStatus('');
       if(dialog.open)dialog.close();
       draw();
     }

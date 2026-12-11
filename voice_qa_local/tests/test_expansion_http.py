@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from profiles import ProfileStore
-from serve import APP, Handler, LocalServer
+from serve import APP, Handler, LocalServer, matching_workspace_runtime
 
 
 class ExpansionHttpTest(unittest.TestCase):
@@ -35,6 +35,8 @@ class ExpansionHttpTest(unittest.TestCase):
                     connection.close()
 
             try:
+                self.assertTrue(matching_workspace_runtime(server.server_address))
+                self.assertEqual(request('GET', '/today')[0], 409)
                 self.assertEqual(request('POST', '', {'username':'外站'}, site='https://example.com')[0], 403)
                 status, alpha, cookie_a = request('POST', '', {'username':'学生甲'})
                 self.assertEqual(status, 201)

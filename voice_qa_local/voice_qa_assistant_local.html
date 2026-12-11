@@ -257,11 +257,17 @@
   <!-- ============ Worker：真实模型推理 + RAG 检索 ============ -->
   <button id="floatingPet" class="ark-pet-float" type="button" aria-label="小特。点击打开学习陪伴，拖动或按方向键移动" aria-controls="arkPetPanel" aria-expanded="false" title="小特 · 可拖动" hidden></button>
   <dialog id="knowledgeLibrary" class="knowledge-library" aria-labelledby="knowledgeTitle">
-    <header class="catalog-header"><h2 id="knowledgeTitle">知识库</h2><button id="closeKnowledge" class="studio-tool" type="button">关闭</button></header>
-    <nav id="catalogBreadcrumb" aria-label="所在层级"></nav>
+    <header class="catalog-header">
+      <div class="catalog-titlebar">
+        <button id="catalogBack" class="studio-tool" type="button">← 返回工作台</button>
+        <h2 id="knowledgeTitle">知识库</h2>
+        <button id="closeKnowledge" class="studio-tool" type="button" hidden>关闭</button>
+      </div>
+      <nav id="catalogBreadcrumb" aria-label="所在层级"></nav>
+    </header>
     <div class="catalog-layout">
       <section class="catalog-side">
-        <h3 id="catalogHeading">我的课程</h3>
+        <h3 id="catalogHeading" tabindex="-1">我的课程</h3>
         <div id="catalogActions"></div>
         <form id="catalogAddForm" hidden>
           <label>名称<input id="catalogName" maxlength="100" required></label>
@@ -312,12 +318,18 @@
       <button id="todayAdd" class="studio-tool primary" type="submit">添加</button>
     </form>
     <p id="todayStatus" role="status"></p>
+    <button id="todayRetry" class="studio-tool" type="button" hidden>重新读取今日任务</button>
   </dialog>
   <dialog id="subnetPractice" class="studio-practice" aria-labelledby="subnetTitle">
     <header>
       <h2 id="subnetTitle">计网练习</h2>
       <button id="closeSubnetPractice" type="button" class="studio-tool">关闭</button>
     </header>
+    <nav class="study-view-tabs" aria-label="练习与错题">
+      <button id="practiceViewTab" class="studio-tool" type="button" aria-pressed="true" aria-controls="practiceView">答题</button>
+      <button id="wrongViewTab" class="studio-tool" type="button" aria-pressed="false" aria-controls="subnetWrong">错题本</button>
+    </nav>
+    <section id="practiceView" aria-label="答题">
     <p id="subnetQuestion"></p>
     <form id="subnetAnswers" hidden>
       <fieldset id="subnetFields">
@@ -326,15 +338,17 @@
       </fieldset>
     </form>
     <div id="subnetResult" aria-live="polite"></div>
-    <p id="subnetStatus" role="status"></p>
     <div id="practicePicker">
       <label>题型<select id="practiceKind"><option value="subnet">IPv4 子网</option><option value="delay">链路时延</option><option value="ack">累计 ACK</option></select></label>
       <button id="nextSubnet" type="button" class="studio-tool primary">开始练习</button>
     </div>
-    <details id="subnetWrong">
-      <summary>错题本（最近 50 道）</summary>
+    </section>
+    <section id="subnetWrong" aria-label="错题本" hidden>
+      <p>最近 50 道自动判分的错题，可逐项对照自己的答案和参考答案。</p>
       <div id="subnetWrongList"></div>
-    </details>
+    </section>
+    <p id="subnetStatus" role="status"></p>
+    <button id="practiceRetry" class="studio-tool" type="button" hidden>重新读取练习</button>
   </dialog>
   <script type="module" id="engine-src">
     import * as BookSearch from "./book-search.mjs";

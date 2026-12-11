@@ -7,6 +7,7 @@ Windows 的 Python MIME 表跟随系统注册表，.mjs 未注册会被当成 te
 （no available backend found / Failed to fetch dynamically imported module）。
 """
 import argparse
+from hashlib import sha256
 import http.server
 import json
 import os
@@ -179,6 +180,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 pass
 
     def do_GET(self):
+        if self.path == '/api/workspace-status':
+            return self.send_json(200, {'runtime': WORKSPACE_RUNTIME})
         if self.path == '/api/ark-pet/avatar':
             return self.serve_ark_pet_avatar()
         if self.path in ('/api/ark-pet/avatar.png', '/api/ark-pet/avatar.apng'):
@@ -338,6 +341,11 @@ BASELINE_MODELS = (BASELINE / "voice_qa_local" / "models").resolve()
 BASELINE_BOOK_INDEX = (BASELINE / "voice_qa_local" / "book-index").resolve()
 BASELINE_ASSETS = BASELINE / "reproduction_check" / "private"
 PAGE = "voice_qa_assistant_local.html"
+# Static assets are read from disk per request, while imported Python modules stay in memory.
+WORKSPACE_RUNTIME = {
+    name: sha256((APP / name).read_bytes()).hexdigest()
+    for name in ("serve.py", "profiles.py", "study_templates.py", "subnet_practice.py")
+}
 ADDRESS = ("127.0.0.1", 8020)
 NATIVE_ADDRESS = ("127.0.0.1", 8021)
 OCR_SLOT = threading.BoundedSemaphore(1)
@@ -369,6 +377,17 @@ def serving_this_page(url):
         return False
 
 
+def matching_workspace_runtime(address):
+    url = f"http://{address[0]}:{address[1]}/api/workspace-status"
+    try:
+        opener = build_opener(ProxyHandler({}))
+        with opener.open(url, timeout=3) as response:
+            status = json.loads(response.read(8193))
+            return isinstance(status, dict) and status.get('runtime') == WORKSPACE_RUNTIME
+    except (OSError, ValueError):
+        return False
+
+
 def run(open_gpu, prefer_mic_array=False, native_gpu=False):
     os.chdir(APP)
     address = NATIVE_ADDRESS if native_gpu else ADDRESS
@@ -379,6 +398,8 @@ def run(open_gpu, prefer_mic_array=False, native_gpu=False):
         server = LocalServer(address, Handler)
     except OSError:
         if open_gpu and serving_this_page(url):
+            if not matching_workspace_runtime(address):
+                raise OSError("检测到旧版工作台仍在运行。保存对话，关闭旧启动窗口，再运行本启动器。") from None
             open_gpu_window(window_url)
             print("已复用本地服务，并打开 GPU 专用 Edge 窗口。", flush=True)
             return

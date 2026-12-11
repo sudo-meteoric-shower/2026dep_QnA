@@ -53,6 +53,7 @@ export function mountConceptCheck(doc) {
   const $=id=>doc.getElementById(id);
   const dialog=$('conceptCheck'), written=$('conceptWritten'), feedback=$('conceptRubric');
   let i=0;
+  written.addEventListener('input',()=>feedback.replaceChildren());
   function start(){
     $('conceptQuestion').textContent=rubrics[i].question;
     written.value='';
@@ -71,15 +72,29 @@ export function mountConceptCheck(doc) {
     if(!written.value.trim())return;
     const {page,criteria}=rubrics[i];
     const list=doc.createElement('ul');
+    list.className='study-rubric-list';
     const intro=doc.createElement('p');
     intro.textContent='请逐项核对。表达方式可以不同，由你结合教材判断是否解释完整。';
+    const progress=doc.createElement('p');
+    progress.className='study-review-score';
+    progress.setAttribute('role','status');
+    const update=()=>{progress.textContent='已核对 '+list.querySelectorAll('input:checked').length+' / '+criteria.length+' 项';};
     for(const criterion of criteria){
       const label=doc.createElement('label'), item=doc.createElement('li'), check=doc.createElement('input');
-      check.type='checkbox';label.append(check,criterion);item.append(label);list.append(item);
+      const point=doc.createElement('span');
+      point.textContent=criterion;
+      check.type='checkbox';
+      label.className='study-criterion';
+      label.append(check,point);
+      item.append(label);
+      list.append(item);
     }
+    list.addEventListener('change',update);
+    update();
     const link=doc.createElement('a');
     link.href='./book-page.html?book=ca60b6b8e3bc15f4a2168c90842bcd120e8b84b35b7da48176ac3521b5ae6afd&cite='+page;
     link.textContent='打开教材 PDF 第 '+page+' 页';link.target='_blank';link.rel='noopener';
-    feedback.replaceChildren(intro,list,link);
+    link.className='study-evidence-link';
+    feedback.replaceChildren(intro,progress,list,link);
   });
 }
