@@ -6,7 +6,20 @@
 | 新工作台 `expansion1` | 本目录的 [启动扩展版.bat](<启动扩展版.bat>) | [8021 工作台](http://127.0.0.1:8021/voice_qa_assistant_local.html?backend=vulkan&mic=array) |
 | 早期界面原型 `expansion_ui` | 已按要求删除，不再使用 | 原 `8011`，已停止 |
 
-双击本目录的扩展启动器会打开独立 Edge 窗口，标题和左栏版本标记可核对 `expansion1`。请保留启动的控制台；关闭后，旧标签页不会自动恢复服务。手动打开请用上述 `127.0.0.1` 地址，不要改成 `localhost`。保持 `expansion1` 与 `version1` 同级：扩展版只读复用原模型、教材索引和扫描页，不共享端口、浏览器配置或可写数据。旧原型的数据从未自动迁到 `expansion1`。正式演示和扩展版不要同时加载 Vulkan 4B 模型。
+双击本目录的扩展启动器会打开独立 Edge 窗口，标题和左栏版本标记可核对 `expansion1`。请保留启动的控制台；关闭后，旧标签页不会自动恢复服务。手动打开请用上述 `127.0.0.1` 地址，不要改成 `localhost`。已有本机演示版时，把扩展目录与 version1 放在同级即可复用模型、教材索引和扫描页。两个工作台各用自己的端口、浏览器配置和可写数据。旧原型的数据从未自动迁到 `expansion1`。正式演示和扩展版不要同时加载 Vulkan 4B 模型。
+
+
+## 新电脑准备模型
+
+打开仓库后先看 [模型下载与准备](voice_qa_local/models/README.md)。在 Windows PowerShell 中可以先克隆代码并跳过旧 ONNX 权重的自动下载，再双击 [准备模型.bat](准备模型.bat)。
+
+~~~powershell
+$env:GIT_LFS_SKIP_SMUDGE = '1'
+git clone https://github.com/sudo-meteoric-shower/2026dep_QnA.git
+Remove-Item Env:GIT_LFS_SKIP_SMUDGE
+~~~
+
+准备脚本会核对当前用的模型和运行器。已有同级 version1 时继续复用原来的资源。单独克隆本仓库也可启动，可上传自己的教材建库。内置教材索引和原页在原机的 version1。
 
 ## 界面
 

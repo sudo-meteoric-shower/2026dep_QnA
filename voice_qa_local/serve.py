@@ -21,6 +21,7 @@ from urllib.request import ProxyHandler, build_opener
 
 from book_figures import catalogue, cropped_png
 from native_llm import NativeLLM
+from model_layout import APP, BASELINE, asr_project, browser_model_roots
 from native_asr import NativeASR
 from native_tts import synthesize_wav
 from profiles import MAX_REQUEST_BYTES, PROFILE_PATHS, SESSION_MAX_AGE, ProfileStore, dispatch_profiles
@@ -58,13 +59,19 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if model:
             parts = model[1].split('/')
             if not any(part in {'.', '..'} for part in parts):
-                candidate = (BASELINE_MODELS / Path(*parts)).resolve()
-                if candidate.is_relative_to(BASELINE_MODELS) and candidate.is_file():
-                    return str(candidate)
+                for root in browser_model_roots():
+                    candidate = (root / Path(*parts)).resolve()
+                    if candidate.is_relative_to(root) and candidate.is_file():
+                        if candidate.suffix == ".onnx" and candidate.stat().st_size < 1024:
+                            if candidate.read_bytes().startswith(b"version https://git-lfs.github.com/spec/v1"):
+                                continue
+                        return str(candidate)
             return str(APP / '__model_not_available__')
         # The built-in manifest pins exact asset bytes; Git checkout may change JS line endings.
         if url_path == '/lib/transformers.min.js':
-            return str(BASELINE / 'voice_qa_local' / 'lib' / 'transformers.min.js')
+            shared = BASELINE / 'voice_qa_local' / 'lib' / 'transformers.min.js'
+            if shared.is_file():
+                return str(shared)
         index = re.fullmatch(r'/book-index/(manifest\.json|[a-f0-9]{24}/(?:[a-z-]+\.(?:json|f32)|figure-graph/(?:graph\.json|[a-f0-9]{64}\.webp)))', url_path)
         if index:
             root = BASELINE_BOOK_INDEX
@@ -332,9 +339,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
         super().end_headers()
 
-APP = Path(__file__).resolve().parent
-BASELINE = APP.parents[1] / "version1"
-BASELINE_MODELS = (BASELINE / "voice_qa_local" / "models").resolve()
 BASELINE_BOOK_INDEX = (BASELINE / "voice_qa_local" / "book-index").resolve()
 BASELINE_ASSETS = BASELINE / "reproduction_check" / "private"
 PAGE = "voice_qa_assistant_local.html"
@@ -384,7 +388,7 @@ def run(open_gpu, prefer_mic_array=False, native_gpu=False):
             return
         raise
     server.native = NativeLLM(APP.parent, BASELINE) if native_gpu else None
-    server.asr = NativeASR(BASELINE) if native_gpu else None
+    server.asr = NativeASR(asr_project()) if native_gpu else None
     server.wake = NativeASR(BASELINE, wake=True) if native_gpu else None
     with server:
         server.profiles = ProfileStore(APP.parent / 'local_data' / 'profiles.sqlite3', project_root=APP.parent)
