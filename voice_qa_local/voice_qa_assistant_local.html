@@ -356,6 +356,7 @@
     import * as BookQuery from "./book-query.mjs";
     import * as NativeChat from "./native-chat.mjs";
     import * as Study from "./study-answer.mjs";
+    import {petDraftIntent, isQuizPrompt} from "./ark-pet-study.mjs";
     import {calculationFor} from "./study-calc.mjs";
     import {cleanSpeechTranscript} from "./speech-transcript.mjs";
     import {speechTermSuggestions,joinSpelledTerms} from "./speech-terms.mjs";
@@ -660,18 +661,20 @@
           if(!llm) throw new Error("问答模型未加载");
           const q=joinSpelledTerms(String(m.question||"").trim());
           const native=MODEL_FILES.llm.native;
+          const pet=petDraftIntent(q);
+          const topic=pet?.topic||q;
           previousAnchor=studyAnchor;
-          const context=native ? Study.followUpContext(q,studyAnchor) : "";
-          const retrievalText=context ? q+"\n相关主题："+context : q;
-          const study=native && Study.studyPlan(q,context);
-          const calculation=native && m.useRag && calculationFor(q);
+          const context=native ? Study.followUpContext(topic,studyAnchor) : "";
+          const retrievalText=context ? topic+"\n相关主题："+context : topic;
+          const study=native && Study.studyPlan(topic,context);
+          const calculation=native && !pet && m.useRag && calculationFor(topic);
           let system=m.system, sources=[], evidence="", calculationGrounded=false;
           const bookRetrievalStart=performance.now();
           if(m.useRag && combinedBook && embed){
             const out=await embed("为这个句子生成表示以用于检索相关文章："+retrievalText,{pooling:"mean",normalize:true});
             const qv=Array.from(out.data);
             const encode=async query=>Array.from((await embed(BookSearch.queryPrefix+query,BookSearch.embeddingOptions)).data);
-            let ranked=await BookQuery.retrieve(combinedBook,retrievalText,qv,encode,{relationships:!!native && combinedBook.mode==="structured-mixed",relationshipQuestion:q});
+            let ranked=await BookQuery.retrieve(combinedBook,retrievalText,qv,encode,{relationships:!!native && combinedBook.mode==="structured-mixed",relationshipQuestion:topic});
             if(native && combinedBook?.mode==="structured-mixed"){
               const methods=calculation ? calculation.queries.map(query=>({query,match:calculation.grounded})) : [];
               const lookups=calculation?.answer ? [...methods,...study.lookups] : [...study.lookups,...methods.slice(0,1)];
@@ -687,14 +690,14 @@
             evidence=ranked.map((r,i)=>"资料"+(i+1)+"（"+r.k.source+"）："+r.k.text).join("\n");
             if(combinedBook && book && !importedBook){
               const graph=await book.graphReady;
-              const explicit=Figures.wantsFigure(q);
+              const explicit=!pet && Figures.wantsFigure(topic);
               if(explicit && !graph && !book.figures){
                 const res=await fetch("./api/book-figures/"+book.sourceSha+".json").catch(()=>null);
                 if(res?.ok)book.figures=await res.json().catch(()=>null);
               }
               const direct=explicit ? Figures.findFigures(graph?.figures||book.figures||[],q) : [];
               const chunkIds=ranked.filter(({k})=>book.chunks[k.id]===k).map(({k})=>k.id);
-              const related=direct.length ? null : Figures.relatedFigure(graph,q,chunkIds);
+              const related=pet||direct.length ? null : Figures.relatedFigure(graph,topic,chunkIds);
               const figures=(related ? [related] : direct).map(f=>({
                 source:"图 "+f.number+" "+f.title+" · PDF 第 "+f.page+" 页",
                 text:"图题："+f.title+"。扫描图可辨认的文字（OCR）："+f.labels,
@@ -731,8 +734,12 @@
           // Qwen3 系列需关闭思考（/no_think）；Qwen2.5 非思考模型显式追加中文指令
           const isThink=String(activeModel.llm).indexOf("qwen3")>=0 && !native;
           const checked=calculationGrounded && calculation.hint ? "\n按本题输入核验出的值："+calculation.hint : "";
-          const task=evidence ? evidence+"\n\n问题："+q+"\n"+ragInstruction(q)+checked : q+"\n请用简体中文简明回答。";
-          const guidance=evidence && native && (study.guide || Study.mechanismGuidance(q));
+          const petTask=pet ? "学习主题："+topic+"\n任务："+pet.task : "";
+          const petSystem="你是计算机网络学习助手。用简体中文完成用户指定的学习任务。给定教材片段时，以片段支持的事实为准；练习题和假设情境按任务生成，避免把它们说成原文。";
+          if(pet)system=petSystem;
+          const lesson=petTask||("问题："+topic+"\n"+ragInstruction(topic)+checked);
+          const task=evidence ? evidence+"\n\n"+lesson : petTask||topic+"\n请用简体中文简明回答。";
+          const guidance=!pet && evidence && native && (study.guide || Study.mechanismGuidance(topic));
           const guide=guidance ? "\n"+guidance : "";
           const anchor=context ? "上一问（仅用于识别指代；条件和数字以当前问题为准）："+context+"\n" : "";
           const memory = Array.isArray(m.memory) && m.memory.length ? m.memory.slice(0,2) : [];
@@ -744,6 +751,7 @@
           let answer="", visible="", generation;
           function onDelta(chunk){
             answer+=chunk;
+            if(pet?.action==="quiz")return;
             const clean=answer.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi,"")
               .replace(/<\|[^>]*?\|>|<\/?think>/gi,"").replace(/<[^>]*$/,"").trimStart();
             if(clean.length>visible.length){
@@ -765,14 +773,27 @@
             generation=await generateReply(messages);
           }
           answer=cleanAnswer(answer,generation?.finishReason);
-          if(evidence && Figures.pureMiss(answer)){
+          if(evidence && Figures.pureMiss(answer,topic)){
             evidence=""; sources=[]; answer=""; visible="";
             emit({type:"answer-restart",id:m.id});
-            generation=await generateReply([{role:"system",content:m.system+" 现在只按通用知识答复。实时天气、本机状态、私有资料实值和未看到的具体图表都不能猜；缺少数据就说明需要什么才能确认。"},
-              {role:"user",content:anchor+q}]);
+            generation=await generateReply([{role:"system",content:(pet?petSystem:m.system)+" 现在只按通用知识处理。实时天气、本机状态、私有资料实值和未看到的具体图表都不能猜；缺少数据就说明需要什么才能确认。"},
+              {role:"user",content:anchor+(petTask||topic)}]);
             answer=cleanAnswer(answer,generation?.finishReason);
           }
-          if(native && !context) studyAnchor=q.length<=260 ? q : "";
+          if(pet?.action==="quiz" && !isQuizPrompt(answer)){
+            answer=""; visible="";
+            emit({type:"answer-restart",id:m.id});
+            generation=await generateReply([
+              {role:"system",content:petSystem+" 只写一道新题，以问号结尾。省略任何讲解、提示和答案。"},
+              {role:"user",content:(evidence?evidence+"\n\n":"")+petTask}
+            ]);
+            answer=cleanAnswer(answer,generation?.finishReason);
+            if(!isQuizPrompt(answer)){
+              answer="本次没有生成完整的自测题，请换一种问法再试。";
+              evidence=""; sources=[];
+            }
+          }
+          if(native && !context) studyAnchor=topic.length<=260 ? topic : "";
           if(!answer) answer="（模型未返回有效内容，请换个说法重试）";
           emit({type:"answer",id:m.id,text:answer,sources,usedRag:!!evidence,generation}); return;
         }

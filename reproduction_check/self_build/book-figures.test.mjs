@@ -36,3 +36,10 @@ test('图谱校验索引版本，区分正文引用、概念反查和同页巧�
   const paired=prepareFigureGraph({...data,figures:[...data.figures,both]},meta);
   assert.equal(relatedFigure(paired,'接收窗口与拥塞窗口有何区别？',[81]),both);
 });
+
+test('all-miss replies with echoed sub-questions trigger fallback, partial answers retain sources',()=>{
+  const question='CRC 能做什么？接收端发现错误怎么办？';
+  assert.ok(pureMiss('CRC 能做什么？资料中未提及。接收端发现错误怎么办？教材没有说明。',question));
+  assert.ok(pureMiss('资料中未提及。教材没有说明。'));
+  assert.equal(pureMiss('CRC 能做什么？它用于检测传输错误。接收端发现错误怎么办？资料中未提及。',question),false);
+});

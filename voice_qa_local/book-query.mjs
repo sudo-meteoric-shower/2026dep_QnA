@@ -29,7 +29,7 @@ export const networkTerms = [
 
 const acronymPattern = /[A-Za-z][A-Za-z0-9]*(?:[/.-][A-Za-z0-9]+)*/g;
 const byNameLength = [...networkTerms].sort((a,b) => b[1].length - a[1].length);
-const definitionPattern = /^(?:(?:什么是|何谓|解释一下|解释|介绍一下|介绍|定义|是什么|是啥|是什么意思|什么意思|啥意思|有何作用|有什么用|有什么作用|有什么功能)|(?:的)?(?:中文)?(?:含义|定义|全称|主要作用|作用|主要功能|功能|主要用途|用途)(?:是什么|是啥)?|(?:是什么|是啥)(?:协议|技术|概念))$/u;
+const definitionPattern = /^(?:(?:什么是|何谓|解释一下|解释|介绍一下|介绍|定义|是什么|是啥|是什么意思|什么意思|啥意思|有何作用|有什么用|有什么作用|有什么功能|能做什么|可以做什么|用来做什么)|(?:的)?(?:中文)?(?:含义|定义|全称|主要作用|作用|主要功能|功能|主要用途|用途)(?:是什么|是啥)?|(?:是什么|是啥)(?:协议|技术|概念))$/u;
 const comparisonPattern = /区别|差别|差异|异同|差在|对比|比较|一样吗|分别(?:是什么|在哪|属于|有什么|负责|用来)/u;
 const relationshipPattern = /关系|联系(?!人|方式|地址)|关联|配合|协作|协同|依靠|依赖|依托|借助|基于|相互作用|谁靠谁|靠(?:的是|不靠)?(?:\{\d\}|谁|什么)|通过\{\d\}|(?:对|为)\{\d\}(?:起|有|提供)|(?:如何|怎么|怎样).{0,18}(?:为\{\d\}提供|封装|承载|交付|交给|使用|利用)/u;
 // A slash is normally part of the architecture name; split it only with an explicit pair marker.
@@ -199,6 +199,15 @@ export async function retrieve(book, question, vector, encode, options={}) {
     }
     return results;
   };
+  const parts = question.trim().split(/[？?]+/u).map(part=>part.trim()).filter(Boolean);
+  if (structured && (options.relationshipQuestion ?? question) === question &&
+      parts.length === 2 && parts.every(part=>part.length >= 6) && !plan && !relation) {
+    const lists = [];
+    for (const part of parts) {
+      lists.push(await retrieve(book,part,await encode(part),encode,{...options,relationshipQuestion:part}));
+    }
+    return finish([],lists.flatMap(list=>list.slice(0,1)),rank(question,vector,3),...lists);
+  }
   if (relation?.relationship) {
     // Reuse the original embedding: lexical expansion and the direct-link scan need no extra model call.
     const original = rank(question,vector,12);

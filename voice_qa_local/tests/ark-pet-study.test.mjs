@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {getArkPetStudy} from '../ark-pet-study.mjs';
+import {getArkPetStudy, petDraftIntent, isQuizPrompt} from '../ark-pet-study.mjs';
 
 const optionsFor = (question, citationCount) => getArkPetStudy({question, hasAnswer: true, citationCount});
 const draftTopic = ({draft}) => draft.match(/^围绕主题「([^」]+)」，/u)?.[1];
@@ -71,4 +71,20 @@ test('a subsequent follow-up keeps the original topic without nesting drafts', (
   const second = optionsFor(first.actions[2].draft);
   assert.deepEqual(second, first);
   assert.deepEqual(optionsFor(second.actions[1].draft), first);
+});
+
+test('keeps the original query for retrieval and records a separate task', () => {
+  for (const topic of ['CRC是什么？','ARP 怎么找到对方的 MAC 地址？']) {
+    for (const option of optionsFor(topic).actions) {
+      const intent = petDraftIntent(option.draft);
+      assert.equal(intent.topic,topic);
+      assert.equal(intent.action,option.id);
+      assert.ok(intent.task);
+      assert.equal(petDraftIntent(option.draft+'我想改成另一题。'),null);
+    }
+  }
+  assert.equal(petDraftIntent('CRC是什么？'),null);
+  assert.ok(isQuizPrompt('收到了余数非零的帧，接收端应如何处理？'));
+  assert.equal(isQuizPrompt('CRC 用于检测传输差错。'),false);
+  assert.equal(isQuizPrompt('答案：CRC 检错。为什么？'),false);
 });

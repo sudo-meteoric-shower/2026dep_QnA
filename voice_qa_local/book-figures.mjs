@@ -16,11 +16,16 @@ export function findFigures(rows, question) {
   return titleHits.length===1 ? titleHits : [];
 }
 
-export function pureMiss(answer) {
-  // Only switch on a standalone abstention; keep cited answers with a partial gap.
-  const text=answer.trim().replace(/[。.!！]$/u,"");
-  if(/[。；;！？!?]/u.test(text) || /但|不过|然而/u.test(text))return false;
-  return /^(?:根据(?:提供的|现有的?)?(?:资料|材料)[，,]\s*)?(?:所给|提供的|现有)?(?:资料|教材|材料|文档|知识库)(?:中|里)?(?:未(?:提及|提供|说明|给出)|没有(?:提及|提供|说明|给出))[^，,：:]{0,60}$/u.test(text);
+export function pureMiss(answer, question="") {
+  // An exact echo of a sub-question carries no answer. Any substantive clause keeps the citations.
+  const clauses = text => text.split(/[。！？!?；;\n]+/u)
+    .map(part=>part.trim().replace(/^(?:问题[：:]\s*)?(?:\d+[.、]\s*)?/u,"").replace(/\.$/u,""))
+    .filter(Boolean);
+  const echoes = new Set(clauses(question).map(compact));
+  const remaining = clauses(answer).filter(part=>!echoes.has(compact(part)));
+  if (!remaining.length) return false;
+  const missing = /^(?:根据(?:提供的|现有的?)?(?:资料|材料)[，,]\s*)?(?:所给|提供的|现有)?(?:资料|教材|材料|文档|知识库)(?:中|里)?(?:未(?:提及|提供|说明|给出)|没有(?:提及|提供|说明|给出))[^，,：:]{0,60}$/u;
+  return remaining.every(part=>!/但|不过|然而/u.test(part) && missing.test(part));
 }
 
 export function prepareFigureGraph(graph, book) {

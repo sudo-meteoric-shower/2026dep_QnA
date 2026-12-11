@@ -106,3 +106,18 @@ test('finds the actual textbook encapsulation passage with no model calls',async
   assert.ok(result.some(({k})=>/传输控制协议.+可靠字节流/u.test(k.text)));
   assert.ok(result.some(({k})=>/网际协议/u.test(k.text)));
 });
+
+test('explicit compound questions reserve evidence for each sub-question',async()=>{
+  const book=fixture([
+    '循环冗余码（CRC）是一种检错码，用于检测数据传输中的差错。',
+    '接收端检测到错误后，数据链路层可以丢弃错误帧，并根据协议请求重传。',
+  ]);
+  const calls=[];
+  const text='CRC 能做什么？接收端检测到错误后，数据链路层可以怎么处理？';
+  const result=await retrieve(book,text,[0],async query=>{calls.push(query);return [0];},optIn);
+  assert.equal(calls[0],'CRC 能做什么');
+  assert.ok(calls.some(query=>query.includes('循环冗余码')));
+  assert.ok(calls.some(query=>query.startsWith('接收端检测到错误')));
+  assert.deepEqual(result.slice(0,2).map(({k})=>k.id),[6,7]);
+  assert.equal(result.length,3);
+});
