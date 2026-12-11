@@ -426,3 +426,10 @@
 .studio-practice li { margin-block: .25rem; }
 .studio-practice #subnetWrong summary { cursor: pointer; }
 .studio-practice #subnetWrongList details { border-top: 1px solid var(--studio-line); padding-block: .4rem; }
+
+#todayList { display:grid; gap:.5rem; padding:0; list-style:none }
+#todayList li { padding:.55rem; border:1px solid var(--studio-line); border-radius:8px; overflow-wrap:anywhere }
+#todayList strong { display:block; margin-bottom:.35rem }
+#todayList button { margin: .25rem .35rem .1rem 0 }
+#todayList textarea { display:block; width:100%; border:1px solid var(--studio-line); border-radius:6px; padding:5px }
+#todayGoalForm { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:.5rem }

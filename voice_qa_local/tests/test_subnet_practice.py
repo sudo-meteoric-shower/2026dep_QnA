@@ -42,7 +42,7 @@ class SubnetPracticeTest(unittest.TestCase):
             self.assertEqual(post("/answer", {"exerciseId": started["id"], "answers": {}}).body["current"], graded)
 
             store = ProfileStore(path)
-            self.assertEqual(store.get_practice(first_token)["wrong"], [graded])
+            self.assertEqual([row["id"] for row in store.get_practice(first_token)["wrong"]], [graded["id"]])
             self.assertEqual(store.get_practice(second_token)["wrong"], [])
             self.assertEqual(post("/answer", {"exerciseId": started["id"], "answers": responses},
                                   second_token, second).status, 404)
@@ -58,4 +58,4 @@ class SubnetPracticeTest(unittest.TestCase):
                      "hosts": str(net.num_addresses - 2)}
             self.assertTrue(post("/answer", {"exerciseId": variant["id"], "answers": valid})
                             .body["current"]["result"]["correct"])
-            self.assertEqual(store.get_practice(first_token)["wrong"], [graded])
+            self.assertEqual([row["id"] for row in store.get_practice(first_token)["wrong"]], [graded["id"]])

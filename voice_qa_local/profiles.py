@@ -15,6 +15,7 @@ import time
 import unicodedata
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
+from datetime import date, timedelta
 from pathlib import Path
 from uuid import uuid4
 
@@ -28,6 +29,7 @@ _PROFILE_METHODS = {
     "/api/profiles/chat": {"GET", "PUT"},
     "/api/profiles/practice": {"GET", "POST"},
     "/api/profiles/practice/answer": {"POST"},
+    "/api/profiles/today": {"GET", "POST", "PUT"},
 }
 PROFILE_PATHS = frozenset(_PROFILE_METHODS)
 MAX_REQUEST_BYTES = 8 * 1024 * 1024
@@ -71,6 +73,20 @@ CREATE TABLE IF NOT EXISTS profile_subnet_practice (
     CHECK((result IS NULL) = (correct IS NULL))
 );
 CREATE INDEX IF NOT EXISTS profile_subnet_practice_owner ON profile_subnet_practice(profile_id);
+CREATE TABLE IF NOT EXISTS profile_practice_reviews (
+    practice_id TEXT PRIMARY KEY NOT NULL REFERENCES profile_subnet_practice(id) ON DELETE CASCADE,
+    due_day TEXT NOT NULL,
+    done INTEGER NOT NULL CHECK(done IN (0, 1)),
+    note TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS profile_manual_goals (
+    id TEXT PRIMARY KEY NOT NULL,
+    profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    due_day TEXT NOT NULL,
+    done INTEGER NOT NULL CHECK(done IN (0, 1))
+);
+CREATE INDEX IF NOT EXISTS profile_manual_goal_owner ON profile_manual_goals(profile_id);
 """
 
 
@@ -308,11 +324,15 @@ class ProfileStore:
             profile_id = self._require_current(db, token)
             current = self._latest_practice(db, profile_id)
             wrong = db.execute("""
-                SELECT id, cidr, result FROM profile_subnet_practice
-                WHERE profile_id = ? AND correct = 0 ORDER BY rowid DESC LIMIT 50
+                SELECT p.id, p.cidr, p.result, r.due_day, r.done, r.note
+                FROM profile_subnet_practice p LEFT JOIN profile_practice_reviews r ON r.practice_id = p.id
+                WHERE p.profile_id = ? AND p.correct = 0 ORDER BY p.rowid DESC LIMIT 50
             """, (profile_id,)).fetchall()
             return {"profileId": profile_id, "current": self._practice_view(current),
-                    "wrong": [self._practice_view(row) for row in wrong]}
+                    "wrong": [self._practice_view(row) | {"review": {
+                        "due": row["due_day"] or date.today().isoformat(), "done": bool(row["done"]),
+                        "note": row["note"] or "",
+                    }} for row in wrong]}
 
     def start_practice(self, token, expected, previous_id):
         expected = _profile_id(expected)
@@ -353,8 +373,87 @@ class ProfileStore:
                     raise ProfileError(400, "invalid_answer", str(error)) from None
                 db.execute("UPDATE profile_subnet_practice SET result = ?, correct = ? WHERE id = ? AND profile_id = ?",
                            (json.dumps(result, ensure_ascii=False), int(result["correct"]), exercise_id, profile_id))
+                if not result["correct"]:
+                    db.execute("INSERT INTO profile_practice_reviews VALUES (?, ?, 0, '')",
+                               (exercise_id, date.today().isoformat()))
                 current["result"] = result
             return {"profileId": profile_id, "current": current}
+
+    def get_today(self, token):
+        today = date.today().isoformat()
+        with self._transaction() as db:
+            profile_id = self._require_current(db, token)
+            pending = db.execute("""
+                SELECT id, cidr FROM profile_subnet_practice WHERE profile_id = ? AND result IS NULL
+                ORDER BY rowid DESC LIMIT 1
+            """, (profile_id,)).fetchone()
+            reviews = db.execute("""
+                SELECT p.id, p.cidr, p.result, r.note, COALESCE(r.due_day, ?) AS due
+                FROM profile_subnet_practice p LEFT JOIN profile_practice_reviews r ON r.practice_id=p.id
+                WHERE p.profile_id=? AND p.correct=0 AND COALESCE(r.done, 0)=0
+                      AND COALESCE(r.due_day, ?)<=?
+                ORDER BY due, p.rowid DESC LIMIT 50
+            """, (today, profile_id, today, today)).fetchall()
+            goals = db.execute("""
+                SELECT id, title, due_day AS due, done FROM profile_manual_goals
+                WHERE profile_id=? AND due_day<=? ORDER BY done, due_day, rowid DESC LIMIT 50
+            """, (profile_id, today)).fetchall()
+            return {"profileId": profile_id, "today": today, "pending": dict(pending) if pending else None,
+                    "reviews": [dict(row) | {"result": json.loads(row["result"])} for row in reviews],
+                    "goals": [dict(row) for row in goals]}
+
+    def add_goal(self, token, expected, goal_id, title):
+        expected, goal_id = _profile_id(expected), _profile_id(goal_id)
+        if not isinstance(title, str) or not 1 <= len(title.strip()) <= 160 or any(unicodedata.category(ch) in {"Cc", "Cs"} for ch in title):
+            raise ProfileError(400, "invalid_goal", "目标应为 1 至 160 个字符。")
+        with self._transaction(write=True) as db:
+            profile_id = self._require_current(db, token, expected)
+            db.execute("""
+                INSERT INTO profile_manual_goals VALUES(?, ?, ?, ?, 0) ON CONFLICT(id) DO NOTHING
+            """, (goal_id, profile_id, title.strip(), date.today().isoformat()))
+            if not db.execute("SELECT 1 FROM profile_manual_goals WHERE id=? AND profile_id=?",
+                              (goal_id, profile_id)).fetchone():
+                raise ProfileError(404, "task_not_found", "找不到此档案的任务。")
+        return self.get_today(token)
+
+    def update_task(self, token, expected, task_id, kind, action, note=None):
+        expected, task_id = _profile_id(expected), _profile_id(task_id)
+        if kind not in ("review", "goal") or action not in ("complete", "reopen", "tomorrow", "note"):
+            raise ProfileError(400, "invalid_task", "任务操作无效。")
+        if action == "note" and (kind != "review" or not isinstance(note, str) or len(note) > 600 or any(ch == "\x00" or unicodedata.category(ch) == "Cs" for ch in note)):
+            raise ProfileError(400, "invalid_note", "错因笔记最多 600 个字符。")
+        today = date.today()
+        with self._transaction(write=True) as db:
+            profile_id = self._require_current(db, token, expected)
+            if kind == "review":
+                row = db.execute("""
+                    SELECT r.practice_id AS id, r.due_day, r.done, r.note
+                    FROM profile_subnet_practice p LEFT JOIN profile_practice_reviews r ON r.practice_id=p.id
+                    WHERE p.id=? AND p.profile_id=? AND p.correct=0
+                """, (task_id, profile_id)).fetchone()
+            else:
+                row = db.execute("SELECT * FROM profile_manual_goals WHERE id=? AND profile_id=?",
+                                 (task_id, profile_id)).fetchone()
+            if row is None:
+                raise ProfileError(404, "task_not_found", "找不到此档案的任务。")
+            due, done = row["due_day"] or today.isoformat(), int(bool(row["done"]))
+            if action == "tomorrow":
+                due, done = (today+timedelta(days=1)).isoformat(), 0
+            elif action in ("complete", "reopen"):
+                done = int(action == "complete")
+                if not done:
+                    due = today.isoformat()
+            if kind == "review":
+                saved_note = note if action == "note" else (row["note"] or "")
+                db.execute("""
+                    INSERT INTO profile_practice_reviews VALUES(?, ?, ?, ?)
+                    ON CONFLICT(practice_id) DO UPDATE SET
+                        due_day=excluded.due_day, done=excluded.done, note=excluded.note
+                """, (task_id, due, done, saved_note))
+            else:
+                db.execute("UPDATE profile_manual_goals SET due_day=?, done=? WHERE id=? AND profile_id=?",
+                           (due, done, task_id, profile_id))
+        return self.get_today(token)
 
 
 def dispatch_profiles(store, method, path, *, token=None, body=None):
@@ -399,6 +498,14 @@ def dispatch_profiles(store, method, path, *, token=None, body=None):
         elif path == "/api/profiles/practice/answer":
             return ProfileResponse(200, store.submit_practice(token, body.get("profileId"),
                                                                body.get("exerciseId"), body.get("answers")))
+        elif path == "/api/profiles/today":
+            if method == "GET":
+                return ProfileResponse(200, store.get_today(token))
+            if method == "POST":
+                return ProfileResponse(200, store.add_goal(token, body.get("profileId"),
+                                                           body.get("taskId"), body.get("title")))
+            return ProfileResponse(200, store.update_task(token, body.get("profileId"), body.get("taskId"),
+                                                           body.get("kind"), body.get("action"), body.get("note")))
         raise ProfileError(405, "method_not_allowed", "档案接口不支持此请求方法。")
     except ProfileError as error:
         return ProfileResponse(error.status, error.body)

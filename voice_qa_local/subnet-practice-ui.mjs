@@ -53,6 +53,10 @@ export function mountSubnetPractice(doc, {canOpen} = {}) {
       const entry = element('details', '');
       entry.append(element('summary', item.cidr + ' · IPv4 子网'));
       showResult(entry, item, true);
+      if(item.review) {
+        entry.append(element('p',item.review.done?'复习已完成':'复习日期 '+item.review.due));
+        if(item.review.note)entry.append(element('p','错因笔记　'+item.review.note));
+      }
       wrongList.append(entry);
     }
   }
@@ -117,6 +121,17 @@ export function mountSubnetPractice(doc, {canOpen} = {}) {
   });
   doc.addEventListener('ark-pet-subnet-practice', event => {
     if (open(true)) event.preventDefault();
+  });
+
+  doc.addEventListener('study-open-practice',async event=>{
+    if(!profile || canOpen?.()===false)return;
+    const previous=event.detail?.reviewId;
+    const expectedProfile=profile.id;
+    if(!dialog.open)dialog.showModal();
+    await request('', null);
+    if(profile?.id!==expectedProfile||!previous)return;
+    // Variants keep an already open exercise so a review cannot silently discard it.
+    if(current?.result)await request('', {previousId:current.id});
   });
 
   render();

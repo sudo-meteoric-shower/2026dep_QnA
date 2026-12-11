@@ -66,6 +66,7 @@
         </div>
         <button id="newConversation" type="button" class="studio-new-chat"><i class="fa-regular fa-comment-dots" aria-hidden="true"></i> 开启新对话</button>
         <button id="openSubnetPractice" type="button" class="studio-new-chat" disabled>子网练习与错题</button>
+        <button id="openStudyToday" type="button" class="studio-new-chat" disabled>今日任务</button>
         <h2 id="historyHeading" class="studio-history-heading">对话历史</h2>
         <div id="conversationList" class="studio-list"></div>
         <p id="historyStatus" class="studio-status" aria-live="polite"></p>
@@ -107,6 +108,7 @@
                 </div>
                 <p id="arkPetStatus" role="status">正在检查本地素材…</p>
                 <button id="arkPetRecheck" class="studio-tool" type="button" hidden>重新检查素材</button>
+                <button id="petStudyToday" class="studio-tool" type="button" disabled>今日任务</button>
                 <section id="arkPetStudyDrawer" class="ark-pet-study ark-pet-study-drawer" aria-label="小特的问答建议" hidden></section>
               </section>
             </details>
@@ -260,6 +262,16 @@
   </div>
 
   <!-- ============ Worker：真实模型推理 + RAG 检索 ============ -->
+  <dialog id="studyToday" class="studio-practice" aria-labelledby="todayTitle">
+    <header><h2 id="todayTitle">今日任务</h2><button id="closeStudyToday" class="studio-tool" type="button">关闭</button></header>
+    <p id="todayDate"></p>
+    <ul id="todayList"></ul>
+    <form id="todayGoalForm">
+      <label>手动目标<input id="todayGoal" required maxlength="160" autocomplete="off"></label>
+      <button id="todayAdd" class="studio-tool primary" type="submit">添加</button>
+    </form>
+    <p id="todayStatus" role="status"></p>
+  </dialog>
   <dialog id="subnetPractice" class="studio-practice" aria-labelledby="subnetTitle">
     <header>
       <h2 id="subnetTitle">IPv4 子网练习</h2>
@@ -1018,9 +1030,11 @@
     }
     async function setupWorkspace(){
       try{
-        const [{mountProfiles},{createProfileChatStorage},{createChatHistory},{createBookLibrary},{mountSubnetPractice}]=await Promise.all([
-          import('./profiles-ui.mjs'),import('./profile-chat-storage.mjs'),import('./chat-history.mjs'),import('./book-library.mjs'),import('./subnet-practice-ui.mjs')]);
-        const practice=mountSubnetPractice(document,{canOpen:()=>!changingProfile&&canChangeWorkspace()});
+        const [{mountProfiles},{createProfileChatStorage},{createChatHistory},{createBookLibrary},{mountSubnetPractice},{mountStudyToday}]=await Promise.all([
+          import('./profiles-ui.mjs'),import('./profile-chat-storage.mjs'),import('./chat-history.mjs'),import('./book-library.mjs'),import('./subnet-practice-ui.mjs'),import('./study-today.mjs')]);
+        const canOpen=()=>!changingProfile&&canChangeWorkspace();
+        const practice=mountSubnetPractice(document,{canOpen});
+        const today=mountStudyToday(document,{canOpen});
         const profiles=mountProfiles($('profilePanel'),{
           onProfileOperation:busy=>{changingProfile=busy;},
           async beforeProfileChange(next){
@@ -1033,6 +1047,7 @@
           },
           async onProfileChange(profile,chat){
             practice.setProfile(profile);
+            today.setProfile(profile);
             textbookLibrary?.dispose();textbookLibrary=null;
             conversationHistory=null;chatStorage=null;
             window.activateLibraryBook(builtinMeta,null);displayActiveBook(builtinMeta);
