@@ -438,3 +438,7 @@
 #practicePicker { display:flex; gap:.6rem; flex-wrap:wrap; align-items:end }
 #practicePicker[hidden] { display:none }
 #practicePicker select { border:1px solid var(--studio-line); border-radius:8px; padding:.35rem }
+
+#conceptWritten { width:100%;border:1px solid var(--studio-line);border-radius:8px;padding:6px }
+#conceptRubric label { display:flex;align-items:baseline;gap:.4rem }
+#conceptRubric { margin-block:.55rem }

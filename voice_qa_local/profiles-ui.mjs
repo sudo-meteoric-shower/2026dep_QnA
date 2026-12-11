@@ -23,7 +23,7 @@ function changedProfile() {
  * The async change callback receives (profile|null, {profileId,revision,snapshot}|null).
  * A selected profile with null chat means loading its snapshot failed; do not enable saves.
  */
-export function mountProfiles(container, { onProfileChange = () => {}, beforeProfileChange = () => true, onProfileOperation = () => {} } = {}) {
+export function mountProfiles(container, { onProfileChange = () => {}, beforeProfileChange = () => true, onProfileOperation = () => {}, onDeleted = () => {}, onMemoryChange = () => {} } = {}) {
   const doc = container.ownerDocument;
   const view = doc.defaultView;
   let profiles = [];
@@ -83,13 +83,16 @@ export function mountProfiles(container, { onProfileChange = () => {}, beforePro
   const notes = element('textarea', '', FIELD);
   notes.rows = 4;
   notes.maxLength = LIMIT_NOTES * 2;
-  const help = element('p', '只保存你填写的笔记。关闭记忆不会删除笔记；笔记不会自动发送给模型。', 'text-xs text-gray-600');
+  const help = element('p', '按「主题：笔记」逐行保存。开启记忆后，问题与主题匹配时才会使用对应笔记作为本地答题偏好。', 'text-xs text-gray-600');
   const actions = element('div', '', 'flex flex-wrap gap-1');
   const saveButton = button('保存记忆设置', 'submit');
   const clearButton = button('清空笔记');
   actions.append(saveButton, clearButton);
   memoryForm.append(toggleLabel, labelled('记忆笔记', notes), help, actions);
-  preferences.append(memoryForm);
+  const manage = element('div', '', 'flex flex-wrap gap-1');
+  const rename = button('改名'), download = button('导出档案'), remove = button('删除档案');
+  manage.append(rename, download, remove);
+  preferences.append(memoryForm, manage);
   panel.append(heading, identity, disclosure, selectForm, createForm, reloadButton, preferences, notice);
   container.replaceChildren(panel);
 
@@ -107,6 +110,7 @@ export function mountProfiles(container, { onProfileChange = () => {}, beforePro
     reloadButton.disabled = busy;
     toggle.disabled = notes.disabled = saveButton.disabled = busy || memory === null;
     clearButton.disabled = busy || memory === null || !memory.notes;
+    rename.disabled = download.disabled = remove.disabled = busy || active === null;
   }
 
   function renderProfiles() {
@@ -126,6 +130,7 @@ export function mountProfiles(container, { onProfileChange = () => {}, beforePro
 
   function renderMemory(value) {
     memory = value;
+    onMemoryChange(value);
     toggle.checked = value?.enabled ?? false;
     notes.value = value?.notes ?? '';
     syncDisabled();
@@ -270,6 +275,55 @@ export function mountProfiles(container, { onProfileChange = () => {}, beforePro
     void run(async () => {
       renderMemory(checkProfile(await api('/memory', 'DELETE', { profileId }), profileId));
       show('已清空记忆笔记。');
+    });
+  });
+
+  async function prepareManagement() {
+    onProfileOperation(true);
+    const verdict = await beforeProfileChange({refresh:false});
+    if (verdict !== true) throw new Error(verdict || '请等待当前任务完成。');
+  }
+  rename.addEventListener('click',()=>{
+    const profile=active;
+    if(!profile)return;
+    const name=view.prompt('输入新的用户名',profile.username);
+    if(name===null||name===profile.username)return;
+    void run(async()=>{
+      const {current}=await api('/current','PUT',{profileId:profile.id,username:name});
+      if(current?.id!==profile.id)throw changedProfile();
+      profiles=profiles.map(item=>item.id===current.id?current:item);
+      active=current;renderProfiles();show('档案已改名。');
+    });
+  });
+  download.addEventListener('click',()=>{
+    const profile=active;
+    if(!profile)return;
+    void run(async()=>{
+      try {
+        await prepareManagement();
+        const snapshot=checkProfile(await api('/export','POST',{profileId:profile.id}),profile.id);
+        const url=URL.createObjectURL(new Blob([JSON.stringify(snapshot,null,2)],{type:'application/json'}));
+        const anchor=element('a');
+        anchor.href=url;anchor.download='学习档案-'+profile.id.slice(0,8)+'.json';
+        doc.body.append(anchor);anchor.click();anchor.remove();
+        view.setTimeout(()=>URL.revokeObjectURL(url),1000);
+        show('已导出对话、笔记、练习和任务。私有教材索引仍保存在浏览器。');
+      } finally {onProfileOperation(false);}
+    });
+  });
+  remove.addEventListener('click',()=>{
+    const profile=active;
+    if(!profile)return;
+    const confirmation=view.prompt('删除会清空该档案的聊天、记忆、练习和任务。要确认，请输入“'+profile.username+'”。');
+    if(confirmation!==profile.username)return;
+    void run(async()=>{
+      try {
+        await prepareManagement();
+        await api('/current','DELETE',{profileId:profile.id,confirmation});
+        profiles=profiles.filter(item=>item.id!==profile.id);
+        await announceSelection(null,'档案已删除。');
+        await onDeleted(profile.id);
+      } finally {onProfileOperation(false);}
     });
   });
 

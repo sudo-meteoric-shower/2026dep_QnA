@@ -12,6 +12,17 @@ const OCR_SIDE = 2100;
 const OCR_TIMEOUT = 40000;
 const SEARCHABLE = /[\p{L}\p{Nd}\p{Script=Han}]/u;
 
+export function deleteProfileBooks(profileId) {
+  if(!globalThis.indexedDB)return Promise.resolve();
+  return new Promise((resolve,reject)=>{
+    const request=indexedDB.deleteDatabase(profileDatabase(profileId));
+    request.onsuccess=()=>resolve();
+    request.onerror=()=>reject(Error('档案已删除，但浏览器教材索引清理失败。'));
+    request.onblocked=()=>reject(Error('档案已删除。请关闭使用该教材的其他标签页，浏览器才能清理索引。'));
+  });
+}
+const profileDatabase = profileId => DB_NAME + ':' + profileId;
+
 function openDatabase(databaseName) {
   return new Promise((resolve, reject) => {
     if (!globalThis.indexedDB) {
@@ -243,7 +254,7 @@ function nextId() {
  */
 export function createBookLibrary({list, status, canChange, onSelect, ensureEncoder, indexChunks, profileId}) {
   if(!/^[0-9a-f-]{36}$/i.test(profileId||'')) throw new Error('请先选择本机用户档案。');
-  const databaseName = `${DB_NAME}:${profileId}`;
+  const databaseName = profileDatabase(profileId);
   const document = list.ownerDocument;
   const books = new Map();
   let builtin = {id:BUILTIN, title:'内置教材'};

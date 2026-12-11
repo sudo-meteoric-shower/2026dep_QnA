@@ -23,7 +23,8 @@ from study_templates import LABELS, TITLES, describe_practice, generate_practice
 
 _PROFILE_METHODS = {
     "/api/profiles": {"GET", "POST"},
-    "/api/profiles/current": {"GET", "POST"},
+    "/api/profiles/current": {"GET", "POST", "PUT", "DELETE"},
+    "/api/profiles/export": {"POST"},
     "/api/profiles/memory": {"GET", "PUT", "DELETE"},
     "/api/profiles/chat": {"GET", "PUT"},
     "/api/profiles/practice": {"GET", "POST"},
@@ -244,6 +245,46 @@ class ProfileStore:
                 raise ProfileError(404, "profile_not_found", "找不到此本地档案。")
             new_token = self._new_session(db, token, profile_id)
         return dict(row), new_token
+
+    def rename(self, token, expected, username):
+        expected = _profile_id(expected)
+        username, key = _normalize_username(username)
+        with self._transaction(write=True) as db:
+            profile_id = self._require_current(db, token, expected)
+            try:
+                db.execute("UPDATE profiles SET username=?, username_key=? WHERE id=?", (username, key, profile_id))
+            except sqlite3.IntegrityError:
+                raise ProfileError(409, "username_exists", "此用户名已存在。") from None
+            return {"id": profile_id, "username": username}
+
+    def delete(self, token, expected, confirmation):
+        expected = _profile_id(expected)
+        with self._transaction(write=True) as db:
+            profile_id = self._require_current(db, token, expected)
+            current = db.execute("SELECT username FROM profiles WHERE id=?", (profile_id,)).fetchone()
+            if confirmation != current["username"]:
+                raise ProfileError(400, "confirmation_mismatch", "输入的名称与当前档案不一致。")
+            db.execute("DELETE FROM profiles WHERE id=?", (profile_id,))
+        return {"current": None}
+
+    def export(self, token, expected):
+        expected = _profile_id(expected)
+        with self._transaction() as db:
+            profile_id = self._require_current(db, token, expected)
+            profile = self._current(db, token)
+            chat = db.execute("SELECT snapshot FROM profile_chats WHERE profile_id=?", (profile_id,)).fetchone()
+            practice = db.execute("""
+                SELECT p.id,p.kind,p.cidr,p.result,r.due_day,r.done,r.note
+                FROM profile_subnet_practice p LEFT JOIN profile_practice_reviews r ON p.id=r.practice_id
+                WHERE p.profile_id=? ORDER BY p.rowid
+            """, (profile_id,))
+            goals = db.execute("SELECT id,title,due_day,done FROM profile_manual_goals WHERE profile_id=?",
+                               (profile_id,))
+            return {"profileId": profile_id, "profile": profile, "memory": self._memory(db, profile_id),
+                    "chat": json.loads(chat["snapshot"]) if chat else _empty_chat(),
+                    "practice": [self._practice_view(row) | {"due": row["due_day"], "done": bool(row["done"]),
+                                                             "note": row["note"]} for row in practice],
+                    "goals": [dict(row) for row in goals]}
 
     def _require_current(self, db, token, expected=None):
         profile = self._current(db, token)
@@ -487,6 +528,12 @@ def dispatch_profiles(store, method, path, *, token=None, body=None):
             if method == "POST":
                 profile, new_token = store.select(body.get("profileId"), token)
                 return ProfileResponse(200, {"current": profile}, new_token)
+            if method == "PUT":
+                current = store.rename(token, body.get("profileId"), body.get("username"))
+                return ProfileResponse(200, {"current": current})
+            return ProfileResponse(200, store.delete(token, body.get("profileId"), body.get("confirmation")))
+        elif path == "/api/profiles/export":
+            return ProfileResponse(200, store.export(token, body.get("profileId")))
         elif path == "/api/profiles/memory":
             if method == "GET":
                 return ProfileResponse(200, store.get_memory(token))
