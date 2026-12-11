@@ -4,6 +4,8 @@ const META = 'books';
 const CHUNKS = 'chunks';
 const SETTINGS = 'settings';
 const ACTIVE = 'active';
+const CATALOG = 'course-catalog';
+const emptyCatalog=()=>({courses:[],books:[],chapters:[],notes:[]});
 const MAX_BYTES = 128 * 1024 * 1024;
 const MAX_PAGES = 800;
 const MAX_CHUNKS = 6000;
@@ -252,11 +254,12 @@ function nextId() {
  * onSelect(meta, chunks) is awaited; chunks is null for the built-in book.
  * Imported chunks carry {id, text, source, title, page, embedding:Float32Array}.
  */
-export function createBookLibrary({list, status, canChange, onSelect, ensureEncoder, indexChunks, profileId}) {
+export function createBookLibrary({list, status, canChange, onSelect, ensureEncoder, indexChunks, profileId, onCatalog=()=>{}}) {
   if(!/^[0-9a-f-]{36}$/i.test(profileId||'')) throw new Error('请先选择本机用户档案。');
   const databaseName = profileDatabase(profileId);
   const document = list.ownerDocument;
   const books = new Map();
+  let catalog=emptyCatalog();
   let builtin = {id:BUILTIN, title:'内置教材'};
   let db = null, startup = null, activeId = null, busy = false;
   if (!status.hasAttribute('role')) status.setAttribute('role', 'status');
@@ -306,6 +309,7 @@ export function createBookLibrary({list, status, canChange, onSelect, ensureEnco
       return row;
     }));
     if (focus?.action) (nextFocus || fallbackFocus)?.focus({preventScroll:true});
+    onCatalog({catalog,books:entries,activeId});
   }
 
   function blocked() {
@@ -349,6 +353,7 @@ export function createBookLibrary({list, status, canChange, onSelect, ensureEnco
           report('本地教材库已在其他标签页升级，请重新打开页面。');
         };
         const [records, id] = await readLibrary(db);
+        catalog = await resultOf(db.transaction(SETTINGS).objectStore(SETTINGS).get(CATALOG))||emptyCatalog();
         for (const record of records) books.set(record.id, record);
         stored = id;
       } catch (error) {
@@ -434,7 +439,40 @@ export function createBookLibrary({list, status, canChange, onSelect, ensureEnco
     });
   }
 
-  async function add(files) {
+  async function materialSamples(id) {
+    const meta = books.get(id);
+    if(!db || !meta) return [];
+    const all = await readBook(db,meta);
+    return all.slice(0,16).map((item,i)=>({id:i,label:item.title||item.text.slice(0,36),
+      text:item.text.slice(0,1200),page:Number.isSafeInteger(item.page)?item.page:null}));
+  }
+
+  async function addCatalog(kind, fields) {
+    if(!db||busy||!canChange())throw new Error('请等教材库准备好后再添加。');
+    const buckets={course:'courses',book:'books',chapter:'chapters',note:'notes'};
+    const bucket=buckets[kind];
+    if(!bucket || !fields.title || fields.title.length>100)throw new Error('名称应为 1 至 100 个字符。');
+    const item={id:nextId(),title:fields.title};
+    if(kind==='book')item.courseId=fields.courseId;
+    if(kind==='chapter')item.bookId=fields.bookId;
+    if(kind==='note'){
+      item.parentId=fields.parentId;
+      item.body=fields.content.slice(0,4000);
+    }
+    await write(db,[SETTINGS],tx=>{
+      const store=tx.objectStore(SETTINGS);
+      const request=store.get(CATALOG);
+      request.onsuccess=()=>{
+        const saved=request.result||emptyCatalog();
+        catalog={...saved,[bucket]:[...saved[bucket],item]};
+        store.put(catalog,CATALOG);
+      };
+    });
+    render();
+    return item.id;
+  }
+
+  async function add(files, placement=null) {
     const incoming = Array.from(files || []);
     const failure = message => ({added:[], failed:incoming.map(({name}) => ({name, message})), activeId});
     if (!incoming.length) return failure('');
@@ -469,7 +507,7 @@ export function createBookLibrary({list, status, canChange, onSelect, ensureEnco
           });
           progress('正在保存…');
           const meta = {id:nextId(), title:file.name, ...info, chunkCount:indexed.length,
-            size:file.size, importedAt:Date.now()};
+            size:file.size, importedAt:Date.now(), ...(placement?{catalog:{...placement}}:{})};
           await write(db, [META, CHUNKS], tx => {
             tx.objectStore(META).add(meta);
             tx.objectStore(CHUNKS).add({id:meta.id, chunks:indexed});
@@ -512,5 +550,5 @@ export function createBookLibrary({list, status, canChange, onSelect, ensureEnco
     db?.close();db=null;
     books.clear();list.replaceChildren();
   }
-  return {start, add, select, setBuiltin, dispose, get busy() { return busy; }};
+  return {start, add, addCatalog, materialSamples, select, removeBook, setBuiltin, dispose, get busy() { return busy; }};
 }

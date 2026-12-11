@@ -1,8 +1,15 @@
 import {buildCourseGraph, findNodes, neighborsOf, relationGroups} from './course-graph-data.mjs';
 import {adaptExtraction, extractionNames} from './course-graph-import.mjs';
+import {mountNetwork, networkSlice, buildCustomNetwork, extendBookNetwork} from './course-network.mjs';
 
 const $ = id => document.getElementById(id);
 const pageSize = 10;
+const embedded = new URLSearchParams(location.search).get('embed')==='1';
+if(embedded)document.body.classList.add('embedded-graph');
+const network=mountNetwork($('mesh'),$('meshLines'),select);
+$('zoomOut').addEventListener('click',()=>network.zoom(-.16));
+$('zoomIn').addEventListener('click',()=>network.zoom(.16));
+let waitingScope=null;
 let graph, builtin, focus, offset = 0, lookupTimer, importEpoch = 0;
 const pdfs = new Map(), localImages=new Map();
 const colors = {structure:'#687992', reference:'#7065b1', semantic:'#0b8171'};
@@ -62,7 +69,7 @@ function proof(item,edge) {
   if(source.page) {
     for(let page=source.page;page<=(source.pages?.[1]||source.page);page++){
       const a=node('a','查看 PDF 第 '+page+' 页');
-      if(graph.sourceSha) a.href='./book-page.html?'+new URLSearchParams({book:graph.sourceSha,cite:String(page)});
+      if(graph.sourceSha&&!source.external) a.href='./book-page.html?'+new URLSearchParams({book:graph.sourceSha,cite:String(page)});
       else if(pdfs.has(source.filename)) a.href=pdfs.get(source.filename)+'#page='+page;
       else {
         box.append(node('p',(source.filename||'原始文件')+' · 第 '+page+' 页。选择同名 PDF 后可打开。'));
@@ -117,6 +124,9 @@ function draw() {
 }
 function renderMap() {
   const selected=graph.nodes.get(focus);
+  const mesh=networkSlice(graph,focus,$('relation').value,$('chapter').value);
+  network.set(mesh);
+  $('meshCount').textContent=mesh.layers.flat().length+' 个节点 · '+mesh.edges.length+' 条关系。点击节点查看其周边。';
   $('focus').replaceChildren(node('span',selected.kind,'kind'),node('strong',selected.label));
   const {rows,total}=neighborsOf(graph,focus,$('relation').value,$('chapter').value,pageSize,offset);
   $('neighbors').replaceChildren(...rows.map(({node:item,edge})=>{
@@ -140,9 +150,10 @@ async function mount() {
     load(base+'structured-chunks.json'),load(base+'figure-graph/graph.json').catch(()=>null)
   ]);
   builtin=buildCourseGraph(manifest,chunks,figures);
-  if(!graph) showGraph(builtin);
+  if(waitingScope || !graph) showGraph(extendBookNetwork(builtin,waitingScope?.dataset),waitingScope||{});
+  waitingScope=null;
 }
-function showGraph(nextGraph) {
+function showGraph(nextGraph,{chapter=null,overview=false,focusId=null}={}) {
   graph=nextGraph;
   $('chapter').replaceChildren(node('option','全部章节'));
   $('chapter').firstElementChild.value='';
@@ -155,7 +166,8 @@ function showGraph(nextGraph) {
   $('loadStatus').textContent=graph.nodes.get(root).label+'，'+graph.nodes.size+' 个节点，'+graph.edges.length+' 条连接'+
     (graph.figuresLoaded?'。':'。插图索引暂不可用。');
   for(const id of ['chapter','relation','search']) $(id).disabled=false;
-  select(graph.sourceSha?'concept:tcp':root);
+  if(chapter && graph.nodes.has('chapter:'+chapter))$('chapter').value=String(chapter);
+  select(graph.sourceSha?(chapter && graph.nodes.has('chapter:'+chapter)?'chapter:'+chapter:overview?'book':'concept:tcp'):(graph.nodes.has(focusId)?focusId:root));
 }
 
 $('extractionFiles').addEventListener('change',async event=>{
@@ -216,6 +228,17 @@ $('restoreBook').addEventListener('click',()=>{
   $('extractionImages').value='';
   $('extractionPdf').value='';
   showGraph(builtin);
+});
+window.addEventListener('message',event=>{
+  if(!embedded||event.origin!==location.origin||event.source!==window.parent||event.data?.type!=='knowledge-catalog')return;
+  if(event.data.kind==='builtin'){
+    const scope={chapter:event.data.chapter,overview:true,dataset:event.data.dataset};
+    if(builtin) showGraph(extendBookNetwork(builtin,scope.dataset),scope);
+    else waitingScope=scope;
+  }else if(event.data.kind==='custom' && event.data.dataset){
+    waitingScope=null;
+    showGraph(buildCustomNetwork(event.data.dataset),{focusId:event.data.dataset.chapterId});
+  }
 });
 $('back').addEventListener('click',()=>{
   window.close();

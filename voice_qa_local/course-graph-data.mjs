@@ -1,3 +1,5 @@
+import {chapterTitle} from './course-outline.mjs';
+
 const concepts = [
   ['tcp','TCP',['传输控制协议','Transmission Control Protocol']],
   ['ip','IP',['网际协议','网络层','Internet Protocol']],
@@ -54,7 +56,7 @@ export function buildCourseGraph(manifest, chunks, figureGraph) {
     if (!pageOK(first) || !pageOK(last) || last<first || !row.text?.trim()) continue;
     const chapter = positive(row.chapter) ? row.chapter : null;
     if (chapter) {
-      add({id:'chapter:'+chapter,kind:'章节',label:'第 '+chapter+' 章',chapter});
+      add({id:'chapter:'+chapter,kind:'章节',label:chapterTitle(chapter),chapter});
       link(book,'chapter:'+chapter,'structure','包含章');
     }
     const excerpt = row.text.trim();
@@ -115,11 +117,21 @@ export function buildCourseGraph(manifest, chunks, figureGraph) {
   for (const [id,label,aliases] of concepts) {
     const terms=[label,...aliases];
     const concept='concept:'+id;
+    const chapterEvidence=new Map();
     for (const node of nodes.values()) {
       if ((node.kind==='正文'||node.kind==='插图'||node.kind==='表格') &&
           terms.some(term=>termMatch(node.kind==='正文'?node.excerpt:node.label+' '+(node.excerpt||''),term)))
-        link(concept,node.id,'reference',node.kind==='正文'?'正文提及':'图表标题或标注');
+        {
+          link(concept,node.id,'reference',node.kind==='正文'?'正文提及':'图表标题或标注');
+          if(node.kind==='正文'&&node.chapter){
+            const match=chapterEvidence.get(node.chapter)||{count:0,id:node.id};
+            match.count++;
+            chapterEvidence.set(node.chapter,match);
+          }
+        }
     }
+    for(const [chapter,match] of chapterEvidence)
+      if(match.count>=3)link('chapter:'+chapter,concept,'reference','本章涉及',match.id);
   }
   for (const id of ['table:5.3','formula:usable-hosts']) {
     if(nodes.has(id)) link(id==='table:5.3'?'concept:fragment':'concept:subnet',id,'reference','教材例子');

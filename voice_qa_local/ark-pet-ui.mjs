@@ -1,4 +1,5 @@
 import {mountArkPetStudyInteraction} from './ark-pet-interaction.mjs';
+import {mountFloatingPet} from './floating-pet.mjs';
 
 const AVATAR_API = './api/ark-pet/avatar';
 const STILL_SOURCE = `${AVATAR_API}.png`;
@@ -27,6 +28,15 @@ export function mountArkPetUI(doc, view = doc.defaultView) {
   if (![view, panel, tools, badge, art, welcome, chatBox, settingsLabel, still, motion, modeSelect,
         status, recheck].every(Boolean)) return;
   const study = mountArkPetStudyInteraction(doc, view);
+  const floatButton=byId('floatingPet');
+  const placementSelect=byId('arkPetPlacement');
+  let placement='float';
+  try{if(view.localStorage.getItem('expansion1.theresa-placement')==='dock')placement='dock';}catch{}
+  if(placementSelect)placementSelect.value=placement;
+  const float=mountFloatingPet(floatButton,{view,click:()=>{
+    panel.open=!panel.open;
+    floatButton.setAttribute('aria-expanded',String(panel.open));
+  }});
 
   let mode = 'auto';
   try {
@@ -80,12 +90,15 @@ export function mountArkPetUI(doc, view = doc.defaultView) {
 
     motion.hidden = !animate || !motionReady;
     still.hidden = !motion.hidden;
-    badge.hidden = !visible;
-    settingsLabel.hidden = visible;
+    const floating=Boolean(float&&placement==='float'&&visible);
+    if(floatButton)floatButton.hidden=!floating;
+    badge.hidden = !visible||floating;
+    settingsLabel.hidden = visible&&!floating;
     const emptyChat = chatBox.childElementCount === 1 && chatBox.firstElementChild?.id === 'emptyHint';
-    welcome.hidden = !(visible && spacious.matches && emptyChat);
-    const dock = welcome.hidden ? badge : welcome;
+    welcome.hidden = !(visible && !float && spacious.matches && emptyChat);
+    const dock = floating?floatButton:welcome.hidden?badge:welcome;
     if (art.parentNode !== dock) dock.prepend(art);
+    if(floating)float.position();
     recheck.hidden = mode === 'off' || !(assets === 'missing' || assets === 'error' || stillFailed);
     setText(status, statusText());
     study?.setVisible(visible);
@@ -144,6 +157,11 @@ export function mountArkPetUI(doc, view = doc.defaultView) {
     try { view.localStorage.setItem(MODE_KEY, mode); } catch { /* Optional persistence. */ }
     render();
   });
+  placementSelect?.addEventListener('change',()=>{
+    placement=placementSelect.value==='dock'?'dock':'float';
+    try{view.localStorage.setItem('expansion1.theresa-placement',placement);}catch{}
+    render();
+  });
   recheck.addEventListener('click', () => {
     modeSelect.focus();
     void checkAssets();
@@ -155,7 +173,10 @@ export function mountArkPetUI(doc, view = doc.defaultView) {
   new view.MutationObserver(render).observe(chatBox, {childList: true});
   doc.addEventListener('visibilitychange', render);
 
-  panel.addEventListener('toggle', () => { if (panel.open) tools.open = false; });
+  panel.addEventListener('toggle', () => {
+    if (panel.open) tools.open = false;
+    floatButton?.setAttribute('aria-expanded',String(panel.open));
+  });
   tools.addEventListener('toggle', () => { if (tools.open) panel.open = false; });
   panel.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || !panel.open) return;
@@ -164,7 +185,7 @@ export function mountArkPetUI(doc, view = doc.defaultView) {
     panel.querySelector('summary').focus();
   });
   doc.addEventListener('click', event => {
-    if (panel.open && !panel.contains(event.target)) panel.open = false;
+    if (panel.open && !panel.contains(event.target) && !floatButton?.contains(event.target)) panel.open = false;
   });
 
   void checkAssets();

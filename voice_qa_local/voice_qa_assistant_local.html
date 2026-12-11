@@ -85,7 +85,7 @@
             </div>
           </div>
           <div class="studio-top-actions">
-            <a class="studio-tool" href="./course-graph.html" target="_blank" rel="noopener">教材图谱</a>
+            <button id="openKnowledge" type="button" class="studio-tool">知识库</button>
             <details id="arkPetPanel" class="studio-drawer" hidden>
               <summary class="studio-drawer-toggle ark-pet-trigger" aria-label="小特：问答陪伴与显示设置" title="小特：问答陪伴与显示设置">
                 <span id="arkPetBadge" class="ark-pet-badge" aria-hidden="true" hidden>
@@ -107,6 +107,12 @@
                     <option value="off">不显示</option>
                   </select>
                 </div>
+                <label class="ark-pet-options" for="arkPetPlacement">位置
+                  <select id="arkPetPlacement" class="studio-model-select">
+                    <option value="float">浮动，可拖动</option>
+                    <option value="dock">停靠顶栏</option>
+                  </select>
+                </label>
                 <p id="arkPetStatus" role="status">正在检查本地素材…</p>
                 <button id="arkPetRecheck" class="studio-tool" type="button" hidden>重新检查素材</button>
                 <button id="petStudyToday" class="studio-tool" type="button" disabled>今日任务</button>
@@ -114,8 +120,8 @@
               </section>
             </details>
             <details id="workspaceTools" class="studio-drawer">
-            <summary class="studio-drawer-toggle"><i class="fa-solid fa-sliders" aria-hidden="true"></i><span>教材与模型</span><i class="fa-solid fa-chevron-down studio-caret" aria-hidden="true"></i></summary>
-            <aside class="studio-drawer-panel" aria-label="教材与模型">
+            <summary class="studio-drawer-toggle"><i class="fa-solid fa-sliders" aria-hidden="true"></i><span>模型</span><i class="fa-solid fa-chevron-down studio-caret" aria-hidden="true"></i></summary>
+            <aside class="studio-drawer-panel" aria-label="模型设置">
               <section class="studio-model" aria-labelledby="modelHeading">
                 <div class="studio-aside-head">
                   <h2 id="modelHeading">模型状态</h2>
@@ -189,21 +195,7 @@
                   <div class="pipe-node" id="pipe4"><div class="dot"><i class="fa-solid fa-brain" aria-hidden="true"></i></div><span>生成</span></div>
                 </div>
               </section>
-              <section class="studio-library" aria-labelledby="libraryHeading">
-                <div class="studio-aside-head">
-                  <h2 id="libraryHeading">教材库</h2>
-                  <button id="addTextbook" type="button" class="studio-tool primary" disabled><i class="fa-solid fa-plus" aria-hidden="true"></i> 添加教材</button>
-                </div>
-                <p class="studio-note">从教材库选择检索范围。新增教材会在本机建立索引。</p>
-                <button id="dropZone" class="studio-drop" type="button" disabled><strong><i class="fa-solid fa-arrow-up-from-bracket" aria-hidden="true"></i> 选择或拖入教材</strong>PDF / DOCX / TXT · 扫描页可尝试本地 OCR</button>
-                <input type="file" id="fileInput" multiple accept=".pdf,.docx,.txt" hidden>
-                <div class="studio-library-meta">
-                  <p id="bookInfo" class="studio-active">正在读取教材库…</p>
-                  <span id="kbStat">知识库 0 块</span>
-                </div>
-                <div id="libraryList" class="studio-list"></div>
-                <p id="libraryStatus" class="studio-status" aria-live="polite"></p>
-              </section>
+
             </aside>
             </details>
           </div>
@@ -212,7 +204,7 @@
         <section class="studio-chat" aria-labelledby="conversationHeading">
           <div class="ark-pet-reading-row">
             <div id="chatBox" class="studio-messages">
-              <div id="emptyHint" class="studio-welcome"><span class="studio-welcome-mark" aria-hidden="true"><i class="fa-solid fa-wave-square"></i></span><h2>今天想学什么？</h2><p>输入问题或点击麦克风，也可在「教材与模型」中选择参考教材。</p></div>
+              <div id="emptyHint" class="studio-welcome"><span class="studio-welcome-mark" aria-hidden="true"><i class="fa-solid fa-wave-square"></i></span><h2>今天想学什么？</h2><p>输入问题或点击麦克风，也可在「知识库」中选择参考教材。</p></div>
             </div>
             <div id="arkPetWelcome" class="ark-pet-welcome" aria-hidden="true" hidden><span>特蕾西娅</span></div>
           </div>
@@ -263,6 +255,38 @@
   </div>
 
   <!-- ============ Worker：真实模型推理 + RAG 检索 ============ -->
+  <button id="floatingPet" class="ark-pet-float" type="button" aria-label="小特。点击打开学习陪伴，拖动或按方向键移动" aria-controls="arkPetPanel" aria-expanded="false" title="小特 · 可拖动" hidden></button>
+  <dialog id="knowledgeLibrary" class="knowledge-library" aria-labelledby="knowledgeTitle">
+    <header class="catalog-header"><h2 id="knowledgeTitle">知识库</h2><button id="closeKnowledge" class="studio-tool" type="button">关闭</button></header>
+    <nav id="catalogBreadcrumb" aria-label="所在层级"></nav>
+    <div class="catalog-layout">
+      <section class="catalog-side">
+        <h3 id="catalogHeading">我的课程</h3>
+        <div id="catalogActions"></div>
+        <form id="catalogAddForm" hidden>
+          <label>名称<input id="catalogName" maxlength="100" required></label>
+          <label id="catalogTextLabel" hidden>笔记<textarea id="catalogText" rows="3" maxlength="4000"></textarea></label>
+          <div><button class="studio-tool primary" type="submit">保存</button><button id="catalogCancel" class="studio-tool" type="button">取消</button></div>
+        </form>
+        <p id="catalogStatus" role="status"></p>
+        <h4 id="catalogFoldersTitle">课程</h4>
+        <div id="catalogChoices"></div>
+        <div id="catalogNotes"></div>
+        <section id="uploadArea" hidden>
+          <h4>教材文件</h4>
+          <ul id="catalogMaterials"></ul>
+          <button id="addTextbook" type="button" class="studio-tool primary" disabled>添加教材文件</button>
+          <button id="dropZone" class="studio-drop" type="button" disabled>拖入 PDF、DOCX 或 TXT</button>
+          <input type="file" id="fileInput" multiple accept=".pdf,.docx,.txt" hidden>
+          <p id="bookInfo" class="studio-active">正在读取教材库…</p>
+          <span id="kbStat">知识库 0 块</span>
+        </section>
+        <div id="libraryList" hidden></div>
+        <p id="libraryStatus" class="studio-status" aria-live="polite"></p>
+      </section>
+      <iframe id="knowledgeGraph" title="当前课本或章节的知识图谱" hidden></iframe>
+    </div>
+  </dialog>
   <dialog id="calculationClarification" class="studio-practice" aria-labelledby="clarificationHeading">
     <header><h2 id="clarificationHeading">补充计算条件</h2></header>
     <p id="clarificationPrompt"></p>
@@ -1018,12 +1042,13 @@
         loadEmb();
       });
     }
-    async function importTextbooks(files){
+    let knowledgeCatalog=null;
+    async function importTextbooks(files,placement){
       const picked=Array.from(files);
       $('fileInput').value='';
       if(!textbookLibrary||!picked.length||textbookLibrary.busy)return;
       $('addTextbook').disabled=$('dropZone').disabled=true;
-      try{await textbookLibrary.add(picked);}
+      try{await textbookLibrary.add(picked,placement);}
       catch(error){$('libraryStatus').textContent=error.message;}
       finally{$('addTextbook').disabled=$('dropZone').disabled=false;}
     }
@@ -1052,8 +1077,9 @@
     }
     async function setupWorkspace(){
       try{
-        const [{mountProfiles},{createProfileChatStorage},{createChatHistory},{createBookLibrary,deleteProfileBooks},{mountSubnetPractice},{mountStudyToday}]=await Promise.all([
-          import('./profiles-ui.mjs'),import('./profile-chat-storage.mjs'),import('./chat-history.mjs'),import('./book-library.mjs'),import('./subnet-practice-ui.mjs'),import('./study-today.mjs')]);
+        const [{mountProfiles},{createProfileChatStorage},{createChatHistory},{createBookLibrary,deleteProfileBooks},{mountSubnetPractice},{mountStudyToday},{createCatalog}]=await Promise.all([
+          import('./profiles-ui.mjs'),import('./profile-chat-storage.mjs'),import('./chat-history.mjs'),import('./book-library.mjs'),import('./subnet-practice-ui.mjs'),import('./study-today.mjs'),import('./knowledge-catalog.mjs')]);
+        knowledgeCatalog=createCatalog({doc:document,upload:importTextbooks,currentLibrary:()=>textbookLibrary});
         const canOpen=()=>!changingProfile&&canChangeWorkspace();
         const practice=mountSubnetPractice(document,{canOpen});
         const today=mountStudyToday(document,{canOpen});
@@ -1070,6 +1096,7 @@
             return true;
           },
           async onProfileChange(profile,chat){
+            knowledgeCatalog.setProfile(profile);
             practice.setProfile(profile);
             today.setProfile(profile);
             textbookLibrary?.dispose();textbookLibrary=null;
@@ -1090,6 +1117,7 @@
             conversationHistory.start();
             textbookLibrary=createBookLibrary({list:$('libraryList'),status:$('libraryStatus'),profileId:profile.id,
               canChange:()=>!changingProfile&&canChangeWorkspace(),ensureEncoder:ensureLibraryEncoder,
+              onCatalog:data=>knowledgeCatalog.update(data),
               indexChunks:(chunks,report)=>window.indexLibraryChunks(chunks,report),onSelect(meta,chunks){
                 window.activateLibraryBook(meta,chunks);
                 displayActiveBook(meta.id==='builtin'?builtinMeta:meta);
@@ -1605,7 +1633,7 @@
       clearTimeout(recTimer);recTimer=null;pcmChunks=[];cleanupAudio();
       updateMicButton();setWave(false);
       $('micHint').textContent='点击录音，再次点击结束（≤20s）';
-      chatBox.innerHTML='<div id="emptyHint" class="studio-welcome"><span class="studio-welcome-mark" aria-hidden="true"><i class="fa-solid fa-wave-square"></i></span><h2>今天想学什么？</h2><p>输入问题或点击麦克风，也可在「教材与模型」中选择参考教材。</p></div>';
+      chatBox.innerHTML='<div id="emptyHint" class="studio-welcome"><span class="studio-welcome-mark" aria-hidden="true"><i class="fa-solid fa-wave-square"></i></span><h2>今天想学什么？</h2><p>输入问题或点击麦克风，也可在「知识库」中选择参考教材。</p></div>';
       $('questionInput').value='';$('latencyText').textContent='—';currentAnswer='';resetPipe();setStatus('待机','bg-green-50 text-green-600');
       updatePetStudy();
     }
@@ -1639,10 +1667,10 @@
       const dz=$('dropZone'), input=$('fileInput');
       const pick=()=>{if(textbookLibrary&&!textbookLibrary.busy)input.click();};
       $('addTextbook').addEventListener('click',pick);dz.addEventListener('click',pick);
-      input.addEventListener('change',()=>{void importTextbooks(input.files);});
+      input.addEventListener('change',()=>{void knowledgeCatalog?.upload(input.files);});
       ['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add('dragover');}));
       ['dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove('dragover');}));
-      dz.addEventListener('drop',e=>{void importTextbooks(e.dataTransfer.files);});
+      dz.addEventListener('drop',e=>{void knowledgeCatalog?.upload(e.dataTransfer.files);});
     });
   </script>
 </body>

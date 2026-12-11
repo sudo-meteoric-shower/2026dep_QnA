@@ -28,8 +28,15 @@
     <div class="layout">
       <aside><h2>节点</h2><p id="matches" role="status"></p><div id="results"></div></aside>
       <section aria-label="邻居图">
+        <div class="mesh-toolbar">
+          <strong>关系网</strong><button id="zoomOut" type="button" aria-label="缩小关系网">−</button>
+          <button id="zoomIn" type="button" aria-label="放大关系网">+</button>
+        </div>
+        <div id="mesh" aria-label="知识图谱节点"><canvas id="meshLines" aria-hidden="true"></canvas></div>
+        <p id="meshCount"></p>
+        <details class="graph-relations"><summary>查看节点关系与证据</summary>
         <div id="map"><canvas id="edges" aria-hidden="true"></canvas><div id="focus"></div><div id="neighbors"></div></div>
-        <div id="pagination"><button id="previous" type="button" disabled>上一组</button><span id="pageInfo"></span><button id="next" type="button" disabled>下一组</button></div>
+        <div id="pagination"><button id="previous" type="button" disabled>上一组</button><span id="pageInfo"></span><button id="next" type="button" disabled>下一组</button></div></details>
       </section>
       <section aria-label="节点证据"><h2>证据</h2><div id="evidence"></div></section>
     </div>

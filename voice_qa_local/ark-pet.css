@@ -92,3 +92,10 @@
   .ark-pet-settings-label span { display: none; }
   #arkPetPanel .ark-pet-trigger { min-width: 37px; justify-content: center; }
 }
+
+.ark-pet-float { position:fixed;z-index:20;width:clamp(62px,8vw,94px);height:clamp(76px,11vw,114px);border:0;border-radius:50%;padding:0;background:transparent;cursor:grab;touch-action:none;user-select:none }
+.ark-pet-float[hidden] { display:none }
+.ark-pet-float:active { cursor:grabbing }
+.ark-pet-float:focus-visible { outline:2px solid #93749a;outline-offset:4px }
+.ark-pet-float .ark-pet-art,.ark-pet-float .ark-pet-art img { width:100%;height:100% }
+.ark-pet-float img { filter:drop-shadow(0 4px 6px rgb(61 43 64 / .2)) }

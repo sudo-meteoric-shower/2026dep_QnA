@@ -442,3 +442,28 @@
 #conceptWritten { width:100%;border:1px solid var(--studio-line);border-radius:8px;padding:6px }
 #conceptRubric label { display:flex;align-items:baseline;gap:.4rem }
 #conceptRubric { margin-block:.55rem }
+
+.knowledge-library { margin:auto;width:min(1440px,calc(100% - 1.25rem));max-height:calc(100dvh - 1.25rem);overflow:auto;border:1px solid var(--studio-line);border-radius:16px;background:#fff;padding:clamp(12px,2vw,25px);color:var(--studio-ink,#203048) }
+.knowledge-library::backdrop { background:rgb(18 26 45 / .48) }
+.catalog-header,#catalogBreadcrumb,#catalogActions,#catalogAddForm div { display:flex;align-items:center;gap:8px;flex-wrap:wrap }
+.catalog-header { justify-content:space-between }
+.catalog-header h2 { font-size:1.3rem;font-weight:700 }
+#catalogBreadcrumb { margin:12px 0 }
+#catalogHeading { font-size:1.1rem;font-weight:650;overflow-wrap:anywhere }
+.catalog-layout { display:grid;grid-template-columns:minmax(220px,1fr) minmax(0,3.25fr);gap:14px }
+.catalog-layout:has(#knowledgeGraph[hidden]) { display:block }
+.catalog-side { min-width:0;display:grid;gap:10px;align-content:start }
+#catalogChoices { display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:7px }
+.catalog-card { background:#f6f8fe;color:#253c69;text-align:left;padding:9px;border:1px solid #dfe7f7;border-radius:9px;overflow-wrap:anywhere }
+.catalog-card:hover { background:#edf3ff }
+#catalogAddForm { display:grid;gap:7px;padding:7px;background:#f6f8fe;border-radius:8px }
+.knowledge-library [hidden] { display:none!important }
+#catalogAddForm input,#catalogAddForm textarea { display:block;width:100%;border:1px solid var(--studio-line);border-radius:8px;padding:5px }
+#catalogNotes :is(details,p),#catalogMaterials li { overflow-wrap:anywhere;margin:5px 0 }
+#catalogNotes p { white-space:pre-wrap }
+#uploadArea { display:grid;gap:7px }
+#knowledgeGraph { width:100%;min-height:60dvh;border:1px solid var(--studio-line);border-radius:10px;background:#f4f6fa }
+@media(max-width:900px) { .catalog-layout { grid-template-columns:minmax(0,1fr) } }
+
+#knowledgeGraph { min-height:min(74dvh,760px) }
+@media(max-width:650px) { #knowledgeGraph { min-height:68dvh } }

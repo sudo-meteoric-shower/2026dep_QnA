@@ -49,3 +49,30 @@ button:hover:not(:disabled),button[aria-current=true] { border-color:#276593;bac
 #evidence .evidence-table { overflow:auto; margin:8px 0 }
 #evidence table { border-collapse:collapse; font-size:.83rem }
 #evidence :is(td,th) { border:1px solid #d9e4ef; padding:4px; min-width:70px }
+
+.mesh-toolbar { display:flex;align-items:center;gap:6px;margin-bottom:7px }
+.mesh-toolbar strong { margin-right:auto }
+#mesh { position:relative;height:clamp(390px,60vh,650px);overflow:hidden;background:#f6f9fd;border:1px solid #dae4f1;border-radius:12px }
+#meshLines { position:absolute;inset:0;width:100%;height:100%;pointer-events:none }
+.mesh-node { position:absolute;transform:translate(-50%,-50%);width:clamp(52px,8vw,122px);text-align:center;line-height:1.15;padding:4px 5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:clamp(.62rem,1vw,.78rem);background:#fff;border-color:#b3c4da }
+.mesh-focus { background:#244e81;color:#fff;border-color:#244e81;font-weight:700;z-index:2 }
+.mesh-focus:hover:not(:disabled) { background:#24558d;color:#fff }
+.mesh-inner { background:#eaf2ff;border-color:#98afd1;z-index:1 }
+.mesh-outer[data-kind="插图"],.mesh-outer[data-kind="表格"] { background:#ede8fa;border-color:#bbabd8 }
+#meshCount { color:#50677e;font-size:.76rem }
+.graph-relations { margin-top:8px;border-top:1px solid #e0e6ef;padding-top:8px }
+.graph-relations summary { cursor:pointer }
+.embedded-graph header,.embedded-graph .offline-import { display:none }
+.embedded-graph main { padding:10px }
+.embedded-graph .layout { grid-template-columns:minmax(188px,1fr) minmax(0,2fr) }
+.embedded-graph .layout>:nth-child(2) { grid-column:2;grid-row:1/span 2 }
+.embedded-graph .layout>:last-child { grid-column:1 }
+@media(max-width:670px) { .embedded-graph .layout { display:flex;flex-direction:column } }
+
+.embedded-graph .offline-import { display:block }
+.mesh-outer:is([data-kind="原页"],[data-kind="正文"]) { width:16px;height:16px;padding:0;border-radius:50%;font-size:0 }
+.mesh-outer:is([data-kind="原页"],[data-kind="正文"]):focus-visible { outline-offset:3px }
+
+.embedded-graph #mesh { height:clamp(325px,60vh,530px) }
+
+.embedded-graph #results { max-height:clamp(120px,28vh,220px) }
