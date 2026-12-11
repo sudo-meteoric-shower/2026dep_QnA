@@ -99,3 +99,11 @@
 .ark-pet-float:focus-visible { outline:2px solid #93749a;outline-offset:4px }
 .ark-pet-float .ark-pet-art,.ark-pet-float .ark-pet-art img { width:100%;height:100% }
 .ark-pet-float img { filter:drop-shadow(0 4px 6px rgb(61 43 64 / .2)) }
+
+.ark-pet-study-row { display:flex; align-items:flex-end; gap:clamp(5px,2vw,18px); justify-content:flex-start; }
+#emptyHint + .ark-pet-study-row { justify-content:center; margin-block-start:14px; }
+.ark-pet-study-avatar { flex:0 0 clamp(46px,11vw,110px); align-self:flex-end; }
+.ark-pet-study-avatar .ark-pet-art { width:100%; height:clamp(65px,12vw,145px); }
+.ark-pet-study-avatar img { width:100%; height:100%; filter:drop-shadow(0 4px 6px rgb(61 43 64 / .18)); }
+.ark-pet-study-row .ark-pet-study-turn { align-self:flex-end; min-width:0; }
+a.ark-pet-study-action { text-decoration:none; }

@@ -62,7 +62,7 @@ test('new chat offers an icebreaker; action fills but does not submit',()=>{
 test('completed answer gets contextual actions and real citation count; existing draft stays unchanged',()=>{
   const {composer,chat,ui,complete}=mount();
   ui.setVisible(true);complete();
-  const turn=chat.children[1];
+  const turn=chat.children[1].children[1];
   assert.match(turn.children[1].textContent,/2 条教材引用/);
   const [summary,example,quiz]=turn.children[2].children;
   assert.equal(summary.textContent,'抓住要点');
@@ -74,6 +74,14 @@ test('completed answer gets contextual actions and real citation count; existing
   composer.value='';quiz.click();
   assert.match(composer.value,/TCP 三次握手/);
   assert.match(composer.value,/不给提示或答案/);
+  example.click();
+  assert.match(composer.value,/举一个简短的假设例子/);
+  summary.click();
+  assert.match(composer.value,/用两句话概括要点/);
+  composer.value += ' 给我一个反例';
+  composer.dispatchEvent(new Event('input'));
+  example.click();
+  assert.match(composer.value,/给我一个反例/);
 });
 
 test('app can veto filling while a voice draft or profile edit is active',()=>{
@@ -90,7 +98,7 @@ test('pending, failed, reset and hidden states remove old suggestions',()=>{
   ui.setVisible(true);
   complete({citationCount:0});
   assert.equal(chat.children.length,2);
-  assert.doesNotMatch(chat.children[1].children[1].textContent,/教材引用/);
+  assert.doesNotMatch(chat.children[1].children[1].children[1].textContent,/教材引用/);
   publish({phase:'pending'});
   assert.equal(chat.children.length,1);
   assert.equal(drawer.children[2].children.length,0);
@@ -114,7 +122,50 @@ test('subnet self-test opens practice without touching the chat draft', () => {
   ui.setVisible(true);
   complete({question: '怎么根据子网掩码计算广播地址？'});
   composer.value = '还在写的问题';
-  chat.children[1].children[2].children[2].click();
+  chat.children[1].children[1].children[2].children[2].click();
   assert.equal(calls, 1);
   assert.equal(composer.value, '还在写的问题');
+});
+
+test('after idle delay in an empty chat, the sprite slot and three actions appear once',()=>{
+  const welcome=new Node(), drawer=new Node(), composer=new Node(), chat=new Node(), settings=new Node();
+  chat.replaceChildren(welcome);
+  const elements={arkPetStudyDrawer:drawer, questionInput:composer, chatBox:chat, arkPetPanel:settings,emptyHint:welcome};
+  const doc=Object.assign(new EventTarget(),{getElementById:id=>elements[id],createElement:()=>new Node(),querySelector:()=>null});
+  let time=0, timer, cleared=0, anchor;
+  const ui=mountArkPetStudyInteraction(doc,{
+    Event,
+    setTimeout(callback,delay) { assert.equal(delay,10000); timer={callback,when:time+delay}; return 1; },
+    clearTimeout(id) { if(id){ timer=null;cleared++; } }
+  },next=>{anchor=next;});
+  ui.setVisible(true);
+  time=9500;
+  doc.dispatchEvent(new Event('pointermove'));
+  assert.equal(cleared,1);
+  assert.equal(timer.when,19500);
+  assert.deepEqual(chat.children,[welcome]);
+  const fire=timer.callback;
+  timer=null;
+  fire();
+  const [slot,turn]=chat.children[1].children;
+  assert.equal(anchor,slot);
+  assert.match(turn.children[1].textContent,/接下来想做什么/);
+  assert.equal(turn.children[2].children.length,3);
+  doc.dispatchEvent(new Event('pointermove'));
+  assert.equal(timer,null);
+  ui.setVisible(false);
+  assert.equal(anchor,null);
+  assert.deepEqual(chat.children,[welcome]);
+});
+
+test('only an answer event with a page location creates the original-text link',()=>{
+  const {chat,ui,complete}=mount();
+  ui.setVisible(true);
+  const originalHref='./book-page.html?book='+'a'.repeat(64)+'&cite=275';
+  complete({originalHref});
+  const controls=()=>chat.children[1].children[1].children[2].children;
+  assert.equal(controls().at(-1).textContent,'查看教材原文');
+  assert.equal(controls().at(-1).href,originalHref);
+  complete({citationCount:0});
+  assert.equal(controls().length,3);
 });

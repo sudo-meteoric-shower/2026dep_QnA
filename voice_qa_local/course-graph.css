@@ -76,3 +76,21 @@ button:hover:not(:disabled),button[aria-current=true] { border-color:#276593;bac
 .embedded-graph #mesh { height:clamp(325px,60vh,530px) }
 
 .embedded-graph #results { max-height:clamp(120px,28vh,220px) }
+
+.graph-modes { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px }
+.graph-modes [aria-pressed="true"] { color:#184c7a; border-color:#8cb5dc; background:#eaf4ff; font-weight:700 }
+#relationFilter[hidden] { display:none }
+#mindMap { border:1px solid #dae4f1; border-radius:12px; background:#f8fafd; padding:clamp(8px,2vw,16px) }
+.mind-back { display:block; margin-bottom:8px; font-size:.79rem }
+.mind-root { display:block; border-color:#244e81; background:#244e81; color:#fff; font-weight:700 }
+.mind-root:hover:not(:disabled) { border-color:#244e81; background:#315f96 }
+.mind-branches { --stem:clamp(9px,1.8vw,22px); position:relative; list-style:none; margin:0; padding:0 0 0 var(--stem) }
+.mind-branches li { position:relative; min-width:0; padding:6px 0 0 var(--stem) }
+.mind-branches li::before { content:""; position:absolute; left:0; top:0; height:100%; border-left:1px solid #a4b9d6 }
+.mind-branches li::after { content:""; position:absolute; left:0; top:19px; width:var(--stem); border-top:1px solid #a4b9d6 }
+.mind-branches li:last-child::before { height:19px }
+.mind-branches :is(summary,.mind-item) { display:inline-block; padding:5px 8px; font-size:.82rem; border-radius:8px; overflow-wrap:anywhere; max-width:100% }
+.mind-branches summary { display:list-item; width:fit-content; cursor:pointer; color:#234b74; background:#eaf2fe }
+.mind-branches details[open] > summary { background:#dfeeff; font-weight:650 }
+.mind-source { margin:4px 0 0 3px; font-size:.73rem; padding:3px 6px }
+.mind-branches .mind-branches { padding-inline-start:clamp(4px,1vw,12px) }

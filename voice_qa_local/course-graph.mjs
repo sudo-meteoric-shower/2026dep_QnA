@@ -1,4 +1,5 @@
 import {buildCourseGraph, findNodes, neighborsOf, relationGroups} from './course-graph-data.mjs';
+import {chapterMap} from './course-mind-map.mjs';
 import {adaptExtraction, extractionNames} from './course-graph-import.mjs';
 import {mountNetwork, networkSlice, buildCustomNetwork, extendBookNetwork} from './course-network.mjs';
 
@@ -11,6 +12,7 @@ $('zoomOut').addEventListener('click',()=>network.zoom(-.16));
 $('zoomIn').addEventListener('click',()=>network.zoom(.16));
 let waitingScope=null;
 let graph, builtin, focus, offset = 0, lookupTimer, importEpoch = 0;
+let treeRoot, drawnTreeRoot, mode = 'tree';
 const pdfs = new Map(), localImages=new Map();
 const colors = {structure:'#687992', reference:'#7065b1', semantic:'#0b8171'};
 
@@ -122,7 +124,54 @@ function draw() {
     ctx.setLineDash([]);ctx.beginPath();ctx.moveTo(ax+dx,ay-4);ctx.lineTo(ax,ay);ctx.lineTo(ax+dx,ay+4);ctx.stroke();
   }
 }
+function renderTree(root) {
+  if (drawnTreeRoot === root.id) return;
+  drawnTreeRoot = root.id;
+  function branches(rows,depth) {
+    const list = node('ul','','mind-branches');
+    for(const branch of rows){
+      const li = node('li');
+      if(branch.children?.length){
+        const details=node('details');
+        details.open=depth===0 && branch.label!=='全部原页' && branch.label!=='其他图表与公式';
+        const summary=node('summary',branch.label);
+        details.append(summary);
+        if(branch.item)details.append(button('查看所引原文',()=>select(branch.item.id),'mind-source'));
+        details.append(branches(branch.children,depth+1));
+        li.append(details);
+      }else{
+        li.append(button(branch.label,()=>{
+          if(branch.chapter){
+            if(branch.item.chapter) $('chapter').value=String(branch.item.chapter);
+            else treeRoot=branch.item.id;
+          }
+          if(branch.edge) proof(branch.item,branch.edge);
+          else select(branch.item.id);
+        },'mind-item'));
+      }
+      list.append(li);
+    }
+    return list;
+  }
+  const title=button(root.label,()=>select(root.id),'mind-root');
+  const rootId=graph.sourceSha?'book':'import:course';
+  const tree=$('mindMap');
+  tree.replaceChildren();
+  if(root.id!==rootId)tree.append(button('返回教材导图',()=>{
+    $('chapter').value='';
+    treeRoot=rootId;
+    select(rootId);
+  },'mind-back'));
+  tree.append(title);
+  const rows=chapterMap(graph,root);
+  tree.append(rows.length?branches(rows,0):node('p','可以在知识库为本章添加材料。'));
+}
 function renderMap() {
+  if(mode==='tree') {
+    const id=$('chapter').value?'chapter:'+$('chapter').value:treeRoot;
+    renderTree(graph.nodes.get(id));
+    return;
+  }
   const selected=graph.nodes.get(focus);
   const mesh=networkSlice(graph,focus,$('relation').value,$('chapter').value);
   network.set(mesh);
@@ -153,8 +202,11 @@ async function mount() {
   if(waitingScope || !graph) showGraph(extendBookNetwork(builtin,waitingScope?.dataset),waitingScope||{});
   waitingScope=null;
 }
-function showGraph(nextGraph,{chapter=null,overview=false,focusId=null}={}) {
+function showGraph(nextGraph,{chapter=null,focusId=null}={}) {
   graph=nextGraph;
+  const root=graph.sourceSha?'book':'import:course';
+  treeRoot=graph.nodes.has(focusId)?focusId:root;
+  drawnTreeRoot=null;
   $('chapter').replaceChildren(node('option','全部章节'));
   $('chapter').firstElementChild.value='';
   $('search').value='';
@@ -162,12 +214,11 @@ function showGraph(nextGraph,{chapter=null,overview=false,focusId=null}={}) {
   for(const value of [...new Set([...graph.nodes.values()].map(n=>n.chapter).filter(Boolean))].sort((a,b)=>a-b)) {
     const option=node('option','第 '+value+' 章');option.value=String(value);$('chapter').append(option);
   }
-  const root=graph.sourceSha?'book':'import:course';
   $('loadStatus').textContent=graph.nodes.get(root).label+'，'+graph.nodes.size+' 个节点，'+graph.edges.length+' 条连接'+
     (graph.figuresLoaded?'。':'。插图索引暂不可用。');
   for(const id of ['chapter','relation','search']) $(id).disabled=false;
   if(chapter && graph.nodes.has('chapter:'+chapter))$('chapter').value=String(chapter);
-  select(graph.sourceSha?(chapter && graph.nodes.has('chapter:'+chapter)?'chapter:'+chapter:overview?'book':'concept:tcp'):(graph.nodes.has(focusId)?focusId:root));
+  select($('chapter').value?'chapter:'+$('chapter').value:treeRoot);
 }
 
 $('extractionFiles').addEventListener('change',async event=>{
@@ -232,7 +283,7 @@ $('restoreBook').addEventListener('click',()=>{
 window.addEventListener('message',event=>{
   if(!embedded||event.origin!==location.origin||event.source!==window.parent||event.data?.type!=='knowledge-catalog')return;
   if(event.data.kind==='builtin'){
-    const scope={chapter:event.data.chapter,overview:true,dataset:event.data.dataset};
+    const scope={chapter:event.data.chapter,dataset:event.data.dataset};
     if(builtin) showGraph(extendBookNetwork(builtin,scope.dataset),scope);
     else waitingScope=scope;
   }else if(event.data.kind==='custom' && event.data.dataset){
@@ -248,7 +299,19 @@ $('search').addEventListener('input',()=>{clearTimeout(lookupTimer);lookupTimer=
 $('search').addEventListener('keydown',event=>{
   if(event.key==='Enter'){clearTimeout(lookupTimer);renderSearch();$('results').firstElementChild?.click();}
 });
-$('chapter').addEventListener('change',filter);
+$('chapter').addEventListener('change',()=>select($('chapter').value?'chapter:'+$('chapter').value:treeRoot));
+function setMode(next) {
+  mode=next;
+  const tree=mode==='tree';
+  $('treeMode').setAttribute('aria-pressed',String(tree));
+  $('networkMode').setAttribute('aria-pressed',String(!tree));
+  $('mindMap').hidden=!tree;
+  $('networkView').hidden=tree;
+  $('relationFilter').hidden=tree;
+  if(graph)filter();
+}
+$('treeMode').addEventListener('click',()=>setMode('tree'));
+$('networkMode').addEventListener('click',()=>setMode('network'));
 $('relation').addEventListener('change',filter);
 $('previous').addEventListener('click',()=>{offset=Math.max(0,offset-pageSize);renderMap();});
 $('next').addEventListener('click',()=>{offset+=pageSize;renderMap();});

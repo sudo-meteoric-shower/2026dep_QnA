@@ -27,7 +27,11 @@ export function mountArkPetUI(doc, view = doc.defaultView) {
   const recheck = byId('arkPetRecheck');
   if (![view, panel, tools, badge, art, welcome, chatBox, settingsLabel, still, motion, modeSelect,
         status, recheck].every(Boolean)) return;
-  const study = mountArkPetStudyInteraction(doc, view);
+  let studyAnchor = null;
+  const study = mountArkPetStudyInteraction(doc, view, anchor => {
+    studyAnchor = anchor;
+    render();
+  });
   const floatButton=byId('floatingPet');
   const placementSelect=byId('arkPetPlacement');
   let placement='float';
@@ -90,13 +94,13 @@ export function mountArkPetUI(doc, view = doc.defaultView) {
 
     motion.hidden = !animate || !motionReady;
     still.hidden = !motion.hidden;
-    const floating=Boolean(float&&placement==='float'&&visible);
+    const floating=Boolean(float&&placement==='float'&&visible&&!studyAnchor);
     if(floatButton)floatButton.hidden=!floating;
-    badge.hidden = !visible||floating;
-    settingsLabel.hidden = visible&&!floating;
+    badge.hidden = !visible || floating || Boolean(studyAnchor);
+    settingsLabel.hidden = visible && !floating && !studyAnchor;
     const emptyChat = chatBox.childElementCount === 1 && chatBox.firstElementChild?.id === 'emptyHint';
-    welcome.hidden = !(visible && !float && spacious.matches && emptyChat);
-    const dock = floating?floatButton:welcome.hidden?badge:welcome;
+    welcome.hidden = !(visible && !studyAnchor && !float && spacious.matches && emptyChat);
+    const dock = visible && studyAnchor || (floating ? floatButton : welcome.hidden ? badge : welcome);
     if (art.parentNode !== dock) dock.prepend(art);
     if(floating)float.position();
     recheck.hidden = mode === 'off' || !(assets === 'missing' || assets === 'error' || stillFailed);

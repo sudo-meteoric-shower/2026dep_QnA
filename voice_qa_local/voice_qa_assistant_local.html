@@ -1057,8 +1057,12 @@
     }
     function petStudyForAnswer(question,text,sources,usedRag,anchor){
       const hasAnswer=typeof text==='string'&&Boolean(text.trim())&&text!=='（空答案）';
+      const citations=usedRag&&Array.isArray(sources)?sources:[];
+      const source=citations.find(item=>/^[a-f0-9]{64}$/.test(item.sourceSha) &&
+        Number.isInteger(item.pdf?.[0]) && item.pdf[0]>0 && item.pdf[0]<=9999);
       updatePetStudy({phase:hasAnswer?'answer':'error',hasAnswer,question,anchor,
-        citationCount:usedRag&&Array.isArray(sources)?sources.length:0});
+        citationCount:citations.length,originalHref:source?originalPageLink(source.sourceSha,source.pdf[0]):null,
+        excerpt:citations.length&&!source?anchor?.querySelector('details details'):null});
     }
     function restoreConversation(session){
       resetChatView();

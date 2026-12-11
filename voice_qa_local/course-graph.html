@@ -14,7 +14,7 @@
     <section class="filters" aria-label="图谱筛选">
       <label>搜索概念、图表或页码<input type="search" id="search" placeholder="TCP、子网、图 6.11" disabled></label>
       <label>章节<select id="chapter" disabled><option value="">全部章节</option></select></label>
-      <label>关系<select id="relation" disabled><option value="">全部关系</option><option value="structure">教材结构</option><option value="reference">引用与提及</option><option value="semantic">原文支持</option></select></label>
+      <label id="relationFilter" hidden>关系<select id="relation" disabled><option value="">全部关系</option><option value="structure">教材结构</option><option value="reference">引用与提及</option><option value="semantic">原文支持</option></select></label>
     </section>
     <details class="offline-import">
       <summary>导入 extraction 导出</summary>
@@ -27,7 +27,13 @@
     </details>
     <div class="layout">
       <aside><h2>节点</h2><p id="matches" role="status"></p><div id="results"></div></aside>
-      <section aria-label="邻居图">
+      <section aria-label="教材图谱">
+        <div class="graph-modes" aria-label="图谱视图">
+          <button id="treeMode" type="button" aria-pressed="true">思维导图</button>
+          <button id="networkMode" type="button" aria-pressed="false">关系网</button>
+        </div>
+        <div id="mindMap" aria-label="章节思维导图"></div>
+        <div id="networkView" hidden>
         <div class="mesh-toolbar">
           <strong>关系网</strong><button id="zoomOut" type="button" aria-label="缩小关系网">−</button>
           <button id="zoomIn" type="button" aria-label="放大关系网">+</button>
@@ -37,6 +43,7 @@
         <details class="graph-relations"><summary>查看节点关系与证据</summary>
         <div id="map"><canvas id="edges" aria-hidden="true"></canvas><div id="focus"></div><div id="neighbors"></div></div>
         <div id="pagination"><button id="previous" type="button" disabled>上一组</button><span id="pageInfo"></span><button id="next" type="button" disabled>下一组</button></div></details>
+        </div>
       </section>
       <section aria-label="节点证据"><h2>证据</h2><div id="evidence"></div></section>
     </div>

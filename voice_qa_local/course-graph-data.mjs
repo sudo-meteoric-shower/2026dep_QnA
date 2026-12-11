@@ -136,7 +136,7 @@ export function buildCourseGraph(manifest, chunks, figureGraph) {
   for (const id of ['table:5.3','formula:usable-hosts']) {
     if(nodes.has(id)) link(id==='table:5.3'?'concept:fragment':'concept:subnet',id,'reference','教材例子');
   }
-  return {nodes,edges,adjacent,sourceSha:manifest.sourceSha,figuresLoaded:figures.length>0};
+  return {nodes,edges,adjacent,sourceSha:manifest.sourceSha,version:manifest.version,figuresLoaded:figures.length>0};
 }
 
 export function findNodes(graph, query, chapter = '', limit = 24) {
