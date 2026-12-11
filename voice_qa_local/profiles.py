@@ -6,7 +6,6 @@ response has a new session_token. Never include that token in the JSON body.
 """
 
 import hashlib
-import ipaddress
 import json
 import re
 import secrets
@@ -19,7 +18,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from uuid import uuid4
 
-from subnet_practice import grade_question, new_question
+from study_templates import LABELS, TITLES, describe_practice, generate_practice, grade_practice
 
 
 _PROFILE_METHODS = {
@@ -68,6 +67,7 @@ CREATE TABLE IF NOT EXISTS profile_subnet_practice (
     id TEXT PRIMARY KEY NOT NULL,
     profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
     cidr TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'subnet',
     result TEXT,
     correct INTEGER CHECK(correct IN (0, 1)),
     CHECK((result IS NULL) = (correct IS NULL))
@@ -171,6 +171,10 @@ class ProfileStore:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with closing(self._connect()) as db:
             db.executescript(_SCHEMA)
+        with self._transaction(write=True) as db:
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(profile_subnet_practice)")}
+            if "kind" not in columns:
+                db.execute("ALTER TABLE profile_subnet_practice ADD COLUMN kind TEXT NOT NULL DEFAULT 'subnet'")
 
     def _connect(self):
         db = sqlite3.connect(self.path, timeout=5, isolation_level=None)
@@ -309,13 +313,15 @@ class ProfileStore:
     def _practice_view(row):
         if row is None:
             return None
-        return {"id": row["id"], "cidr": row["cidr"],
+        kind = row["kind"]
+        return {"id": row["id"], "cidr": row["cidr"], "kind": kind, "title": TITLES[kind],
+                "question": describe_practice(kind, row["cidr"]), "fields": LABELS[kind],
                 "result": json.loads(row["result"]) if row["result"] else None}
 
     @staticmethod
     def _latest_practice(db, profile_id):
         return db.execute("""
-            SELECT id, cidr, result FROM profile_subnet_practice
+            SELECT id, cidr, kind, result FROM profile_subnet_practice
             WHERE profile_id = ? ORDER BY rowid DESC LIMIT 1
         """, (profile_id,)).fetchone()
 
@@ -324,7 +330,7 @@ class ProfileStore:
             profile_id = self._require_current(db, token)
             current = self._latest_practice(db, profile_id)
             wrong = db.execute("""
-                SELECT p.id, p.cidr, p.result, r.due_day, r.done, r.note
+                SELECT p.id, p.cidr, p.kind, p.result, r.due_day, r.done, r.note
                 FROM profile_subnet_practice p LEFT JOIN profile_practice_reviews r ON r.practice_id = p.id
                 WHERE p.profile_id = ? AND p.correct = 0 ORDER BY p.rowid DESC LIMIT 50
             """, (profile_id,)).fetchall()
@@ -334,8 +340,10 @@ class ProfileStore:
                         "note": row["note"] or "",
                     }} for row in wrong]}
 
-    def start_practice(self, token, expected, previous_id):
+    def start_practice(self, token, expected, previous_id, kind=None):
         expected = _profile_id(expected)
+        if kind is not None and (not isinstance(kind, str) or kind not in LABELS):
+            raise ProfileError(400, "invalid_practice_kind", "请选择有效题型。")
         if previous_id is not None:
             previous_id = _profile_id(previous_id)
         with self._transaction(write=True) as db:
@@ -349,11 +357,13 @@ class ProfileStore:
             # Retried starts and tabs with an older view reuse the latest question.
             if latest_id != previous_id or (latest is not None and latest["result"] is None):
                 return {"profileId": profile_id, "current": self._practice_view(latest)}
-            previous = ipaddress.IPv4Interface(latest["cidr"]) if latest else None
-            id_, cidr = str(uuid4()), new_question(previous)
-            db.execute("INSERT INTO profile_subnet_practice (id, profile_id, cidr) VALUES (?, ?, ?)",
-                       (id_, profile_id, cidr))
-            return {"profileId": profile_id, "current": {"id": id_, "cidr": cidr, "result": None}}
+            kind = kind or (latest["kind"] if latest else "subnet")
+            previous = latest["cidr"] if latest and latest["kind"] == kind else None
+            id_, cidr = str(uuid4()), generate_practice(kind, previous)
+            db.execute("INSERT INTO profile_subnet_practice (id, profile_id, cidr, kind) VALUES (?, ?, ?, ?)",
+                       (id_, profile_id, cidr, kind))
+            return {"profileId": profile_id, "current": self._practice_view(
+                {"id": id_, "cidr": cidr, "kind": kind, "result": None})}
 
     def submit_practice(self, token, expected, exercise_id, answers):
         expected = _profile_id(expected)
@@ -361,14 +371,14 @@ class ProfileStore:
         with self._transaction(write=True) as db:
             profile_id = self._require_current(db, token, expected)
             row = db.execute("""
-                SELECT id, cidr, result FROM profile_subnet_practice WHERE id = ? AND profile_id = ?
+                SELECT id, cidr, kind, result FROM profile_subnet_practice WHERE id = ? AND profile_id = ?
             """, (exercise_id, profile_id)).fetchone()
             if row is None:
                 raise ProfileError(404, "practice_not_found", "找不到此档案的练习。")
             current = self._practice_view(row)
             if current["result"] is None:
                 try:
-                    result = grade_question(row["cidr"], answers)
+                    result = grade_practice(row["kind"], row["cidr"], answers)
                 except ValueError as error:
                     raise ProfileError(400, "invalid_answer", str(error)) from None
                 db.execute("UPDATE profile_subnet_practice SET result = ?, correct = ? WHERE id = ? AND profile_id = ?",
@@ -384,11 +394,11 @@ class ProfileStore:
         with self._transaction() as db:
             profile_id = self._require_current(db, token)
             pending = db.execute("""
-                SELECT id, cidr FROM profile_subnet_practice WHERE profile_id = ? AND result IS NULL
+                SELECT id, cidr, kind, result FROM profile_subnet_practice WHERE profile_id = ? AND result IS NULL
                 ORDER BY rowid DESC LIMIT 1
             """, (profile_id,)).fetchone()
             reviews = db.execute("""
-                SELECT p.id, p.cidr, p.result, r.note, COALESCE(r.due_day, ?) AS due
+                SELECT p.id, p.cidr, p.kind, p.result, r.note, COALESCE(r.due_day, ?) AS due
                 FROM profile_subnet_practice p LEFT JOIN profile_practice_reviews r ON r.practice_id=p.id
                 WHERE p.profile_id=? AND p.correct=0 AND COALESCE(r.done, 0)=0
                       AND COALESCE(r.due_day, ?)<=?
@@ -398,8 +408,8 @@ class ProfileStore:
                 SELECT id, title, due_day AS due, done FROM profile_manual_goals
                 WHERE profile_id=? AND due_day<=? ORDER BY done, due_day, rowid DESC LIMIT 50
             """, (profile_id, today)).fetchall()
-            return {"profileId": profile_id, "today": today, "pending": dict(pending) if pending else None,
-                    "reviews": [dict(row) | {"result": json.loads(row["result"])} for row in reviews],
+            return {"profileId": profile_id, "today": today, "pending": self._practice_view(pending),
+                    "reviews": [self._practice_view(row) | {"note": row["note"], "due": row["due"]} for row in reviews],
                     "goals": [dict(row) for row in goals]}
 
     def add_goal(self, token, expected, goal_id, title):
@@ -494,7 +504,8 @@ def dispatch_profiles(store, method, path, *, token=None, body=None):
         elif path == "/api/profiles/practice":
             if method == "GET":
                 return ProfileResponse(200, store.get_practice(token))
-            return ProfileResponse(200, store.start_practice(token, body.get("profileId"), body.get("previousId")))
+            return ProfileResponse(200, store.start_practice(token, body.get("profileId"),
+                                                                 body.get("previousId"), body.get("kind")))
         elif path == "/api/profiles/practice/answer":
             return ProfileResponse(200, store.submit_practice(token, body.get("profileId"),
                                                                body.get("exerciseId"), body.get("answers")))

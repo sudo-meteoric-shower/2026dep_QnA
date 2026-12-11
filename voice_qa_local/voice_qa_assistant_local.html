@@ -65,7 +65,7 @@
           <a class="studio-back-to-chat studio-icon-button" href="#workspaceChat" aria-label="关闭历史记录，返回对话" title="返回对话"><i class="fa-solid fa-xmark" aria-hidden="true"></i></a>
         </div>
         <button id="newConversation" type="button" class="studio-new-chat"><i class="fa-regular fa-comment-dots" aria-hidden="true"></i> 开启新对话</button>
-        <button id="openSubnetPractice" type="button" class="studio-new-chat" disabled>子网练习与错题</button>
+        <button id="openSubnetPractice" type="button" class="studio-new-chat" disabled>练习与错题</button>
         <button id="openStudyToday" type="button" class="studio-new-chat" disabled>今日任务</button>
         <h2 id="historyHeading" class="studio-history-heading">对话历史</h2>
         <div id="conversationList" class="studio-list"></div>
@@ -274,21 +274,22 @@
   </dialog>
   <dialog id="subnetPractice" class="studio-practice" aria-labelledby="subnetTitle">
     <header>
-      <h2 id="subnetTitle">IPv4 子网练习</h2>
+      <h2 id="subnetTitle">计网练习</h2>
       <button id="closeSubnetPractice" type="button" class="studio-tool">关闭</button>
     </header>
     <p id="subnetQuestion"></p>
     <form id="subnetAnswers" hidden>
       <fieldset id="subnetFields">
-        <label>网络地址<input name="network" autocomplete="off" maxlength="32" required></label>
-        <label>广播地址<input name="broadcast" autocomplete="off" maxlength="32" required></label>
-        <label>可用主机数<input name="hosts" inputmode="numeric" autocomplete="off" maxlength="32" required></label>
+        <div id="practiceInputs"></div>
         <button type="submit" class="studio-tool primary">提交答案</button>
       </fieldset>
     </form>
     <div id="subnetResult" aria-live="polite"></div>
     <p id="subnetStatus" role="status"></p>
-    <button id="nextSubnet" type="button" class="studio-tool primary">开始练习</button>
+    <div id="practicePicker">
+      <label>题型<select id="practiceKind"><option value="subnet">IPv4 子网</option><option value="delay">链路时延</option><option value="ack">累计 ACK</option></select></label>
+      <button id="nextSubnet" type="button" class="studio-tool primary">开始练习</button>
+    </div>
     <details id="subnetWrong">
       <summary>错题本（最近 50 道）</summary>
       <div id="subnetWrongList"></div>

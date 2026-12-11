@@ -28,7 +28,7 @@ export function mountStudyToday(doc, {canOpen} = {}) {
   }
   function openPractice(record) {
     dialog.close();
-    doc.dispatchEvent(new CustomEvent('study-open-practice',{detail:{reviewId:record?.id}}));
+    doc.dispatchEvent(new CustomEvent('study-open-practice',{detail:{reviewId:record?.id,kind:record?.kind}}));
   }
   function draw() {
     $('openStudyToday').disabled=$('petStudyToday').disabled=!active;
@@ -37,26 +37,26 @@ export function mountStudyToday(doc, {canOpen} = {}) {
     if(!snapshot)return;
     $('todayDate').textContent=snapshot.today;
     if(snapshot.pending) {
-      const row=taskLine('未完成的练习 · '+snapshot.pending.cidr);
+      const row=taskLine('未完成的练习 · '+snapshot.pending.title);
       row.append(button('继续练习',()=>openPractice()));
       list.append(row);
     }
     for(const review of snapshot.reviews) {
-      const row=taskLine('复习子网错题 · '+review.cidr);
+      const row=taskLine('复习错题 · '+review.title);
       const notes=element('textarea');
       notes.rows=2;notes.maxLength=600;notes.value=review.note||'';
-      notes.setAttribute('aria-label',review.cidr+' 的错因笔记');
+      notes.setAttribute('aria-label',review.title+' 的错因笔记');
       const detail=element('details');
       detail.append(element('summary','题目、参考答案与错因'));
-      const names={network:'网络地址',broadcast:'广播地址',hosts:'可用主机数'};
+      detail.append(element('p',review.question));
       for(const [key,check] of Object.entries(review.result.checks)) {
-        detail.append(element('p',names[key]+'　'+check.submitted+'（正确答案 '+check.expected+'）'));
+        detail.append(element('p',review.fields[key]+'　'+check.submitted+'（正确答案 '+check.expected+'）'));
         if(check.hint)detail.append(element('p',check.hint));
       }
       detail.append(notes,button('保存错因笔记',async()=>{
         if(await change(review,'review','note',notes.value))setStatus('错因笔记已保存。');
       }));
-      row.append(detail,button('做一道子网变式',()=>openPractice(review)),
+      row.append(detail,button('做一道变式',()=>openPractice(review)),
         button('标为完成',()=>change(review,'review','complete')),
         button('明天再看',()=>change(review,'review','tomorrow')));
       list.append(row);
