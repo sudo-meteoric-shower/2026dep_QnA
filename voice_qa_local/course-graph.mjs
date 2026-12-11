@@ -1,0 +1,177 @@
+import {buildCourseGraph, findNodes, neighborsOf, relationGroups} from './course-graph-data.mjs';
+import {adaptExtraction, extractionNames} from './course-graph-import.mjs';
+
+const $ = id => document.getElementById(id);
+const pageSize = 10;
+let graph, builtin, focus, offset = 0, lookupTimer, importEpoch = 0;
+const pdfs = new Map();
+const colors = {structure:'#687992', reference:'#7065b1', semantic:'#0b8171'};
+
+async function load(path) {
+  const res=await fetch(path);
+  if(!res.ok) throw Error('读取失败（HTTP '+res.status+'）');
+  return res.json();
+}
+function node(tag,text='',cls='') {
+  const el=document.createElement(tag);
+  el.textContent=text;el.className=cls;
+  return el;
+}
+function button(text,fn,cls='') {
+  const el=node('button',text,cls);
+  el.type='button';el.addEventListener('click',fn);return el;
+}
+function proof(item,edge) {
+  const box=$('evidence');
+  const source=graph.nodes.get(edge?.evidence)||item;
+  box.replaceChildren(node('h3',edge?.label||item.label),node('p',edge?relationGroups[edge.group]:item.kind,'badge'));
+  if(edge?.group==='semantic') box.append(node('p','关系经过规则和教材原文核对。'));
+  if(source.page) {
+    for(let page=source.page;page<=(source.pages?.[1]||source.page);page++){
+      const a=node('a','查看 PDF 第 '+page+' 页');
+      if(graph.sourceSha) a.href='./book-page.html?'+new URLSearchParams({book:graph.sourceSha,cite:String(page)});
+      else if(pdfs.has(source.filename)) a.href=pdfs.get(source.filename)+'#page='+page;
+      else {
+        box.append(node('p',(source.filename||'原始文件')+' · 第 '+page+' 页。选择同名 PDF 后可打开。'));
+        continue;
+      }
+      a.target='_blank';a.rel='noopener';box.append(a);
+    }
+  }
+  if(source.image) {
+    const image=node('img');image.src=source.image;image.alt=source.label;box.append(image);
+  }
+  if(source.excerpt) box.append(node('blockquote',source.excerpt));
+}
+function nodeButton(item) {
+  const el=button(item.label,()=>select(item.id),'graph-node');
+  el.title=item.label;
+  el.append(node('span',item.kind,'kind'));
+  return el;
+}
+function renderSearch() {
+  const {rows,total}=findNodes(graph,$('search').value,$('chapter').value);
+  $('matches').textContent=total?'显示 '+rows.length+' / '+total+' 个节点':'未找到节点';
+  $('results').replaceChildren(...rows.map(item=>{
+    const el=nodeButton(item);
+    if(item.id===focus) el.setAttribute('aria-current','true');
+    return el;
+  }));
+}
+function draw() {
+  const canvas=$('edges'), surface=$('map').getBoundingClientRect();
+  if(!surface.width||!surface.height)return;
+  const scale=Math.min(2,devicePixelRatio||1);
+  canvas.width=Math.ceil(surface.width*scale);canvas.height=Math.ceil(surface.height*scale);
+  const ctx=canvas.getContext('2d');ctx.scale(scale,scale);
+  const anchor=$('focus').getBoundingClientRect();
+  for(const peer of $('neighbors').querySelectorAll('.neighbor')) {
+    const r=peer.getBoundingClientRect();
+    const x=anchor.right-surface.left,y=anchor.top+anchor.height/2-surface.top;
+    const endX=r.left-surface.left,endY=r.top+r.height/2-surface.top;
+    const mid=(x+endX)/2;
+    const group=peer.dataset.group;
+    ctx.strokeStyle=colors[group];ctx.lineWidth=group==='semantic'?2:1.3;
+    ctx.setLineDash(group==='reference'?[4,3]:[]);
+    ctx.beginPath();ctx.moveTo(x,y);ctx.bezierCurveTo(mid,y,mid,endY,endX,endY);ctx.stroke();
+    const outgoing=peer.dataset.direction==='out';
+    const [ax,ay,dx]=outgoing?[endX,endY,-7]:[x,y,7];
+    ctx.setLineDash([]);ctx.beginPath();ctx.moveTo(ax+dx,ay-4);ctx.lineTo(ax,ay);ctx.lineTo(ax+dx,ay+4);ctx.stroke();
+  }
+}
+function renderMap() {
+  const selected=graph.nodes.get(focus);
+  $('focus').replaceChildren(node('span',selected.kind,'kind'),node('strong',selected.label));
+  const {rows,total}=neighborsOf(graph,focus,$('relation').value,$('chapter').value,pageSize,offset);
+  $('neighbors').replaceChildren(...rows.map(({node:item,edge})=>{
+    const row=node('div','','neighbor');
+    row.dataset.group=edge.group;row.dataset.direction=edge.from===focus?'out':'in';
+    row.append(nodeButton(item),button(edge.label,()=>proof(item,edge),'relation '+edge.group));
+    return row;
+  }));
+  if(!rows.length)$('neighbors').append(node('p','没有符合筛选条件的邻居。'));
+  $('previous').disabled=offset===0;$('next').disabled=offset+rows.length>=total;
+  $('pageInfo').textContent=total?(offset+1)+'–'+(offset+rows.length)+' / '+total:'0 条连接';
+  requestAnimationFrame(draw);
+}
+function filter() {offset=0;renderSearch();renderMap();}
+function select(id) {focus=id;filter();proof(graph.nodes.get(id));}
+async function mount() {
+  const manifest=await load('./book-index/manifest.json');
+  if(!/^[a-f0-9]{24}$/.test(manifest.version||'')) throw Error('教材索引版本不正确。');
+  const base='./book-index/'+manifest.version+'/';
+  const [chunks,figures]=await Promise.all([
+    load(base+'structured-chunks.json'),load(base+'figure-graph/graph.json').catch(()=>null)
+  ]);
+  builtin=buildCourseGraph(manifest,chunks,figures);
+  if(!graph) showGraph(builtin);
+}
+function showGraph(nextGraph) {
+  graph=nextGraph;
+  $('chapter').replaceChildren(node('option','全部章节'));
+  $('chapter').firstElementChild.value='';
+  $('search').value='';
+  $('relation').value='';
+  for(const value of [...new Set([...graph.nodes.values()].map(n=>n.chapter).filter(Boolean))].sort((a,b)=>a-b)) {
+    const option=node('option','第 '+value+' 章');option.value=String(value);$('chapter').append(option);
+  }
+  const root=graph.sourceSha?'book':'import:course';
+  $('loadStatus').textContent=graph.nodes.get(root).label+'，'+graph.nodes.size+' 个节点，'+graph.edges.length+' 条连接'+
+    (graph.figuresLoaded?'。':'。插图索引暂不可用。');
+  for(const id of ['chapter','relation','search']) $(id).disabled=false;
+  select(graph.sourceSha?'concept:tcp':root);
+}
+
+$('extractionFiles').addEventListener('change',async event=>{
+  const epoch=++importEpoch;
+  const handles=new Map([...event.target.files].map(file=>[file.name,file]));
+  $('importStatus').textContent='正在读取本地导出…';
+  try {
+    const rows=await Promise.all(extractionNames.map(async name=>{
+      const handle=handles.get(name);
+      if(!handle||handle.size>16*1024*1024) throw Error('缺少 '+name+'，或文件超过 16 MiB。');
+      return [name,JSON.parse(await handle.text())];
+    }));
+    const imported=adaptExtraction(Object.fromEntries(rows));
+    if(epoch!==importEpoch)return;
+    for(const url of pdfs.values()) URL.revokeObjectURL(url);
+    pdfs.clear();
+    $('extractionPdf').value='';
+    showGraph(imported);
+    $('importStatus').textContent='已导入到当前标签页。导出文件保存在你的本机。';
+  }catch(error){
+    if(epoch===importEpoch)$('importStatus').textContent=error.message;
+  }
+});
+$('extractionPdf').addEventListener('change',event=>{
+  for(const file of event.target.files){
+    if(!/\.pdf$/i.test(file.name))continue;
+    if(pdfs.has(file.name))URL.revokeObjectURL(pdfs.get(file.name));
+    pdfs.set(file.name,URL.createObjectURL(file));
+  }
+  if(graph)proof(graph.nodes.get(focus));
+});
+$('restoreBook').addEventListener('click',()=>{
+  if(!builtin)return;
+  importEpoch++;
+  $('importStatus').textContent='';
+  $('extractionFiles').value='';
+  for(const url of pdfs.values())URL.revokeObjectURL(url);
+  pdfs.clear();
+  $('extractionPdf').value='';
+  showGraph(builtin);
+});
+$('back').addEventListener('click',()=>{
+  window.close();
+  if(!window.closed)location.href='./voice_qa_assistant_local.html?backend=vulkan&mic=array';
+});
+$('search').addEventListener('input',()=>{clearTimeout(lookupTimer);lookupTimer=setTimeout(renderSearch,120);});
+$('search').addEventListener('keydown',event=>{
+  if(event.key==='Enter'){clearTimeout(lookupTimer);renderSearch();$('results').firstElementChild?.click();}
+});
+$('chapter').addEventListener('change',filter);
+$('relation').addEventListener('change',filter);
+$('previous').addEventListener('click',()=>{offset=Math.max(0,offset-pageSize);renderMap();});
+$('next').addEventListener('click',()=>{offset+=pageSize;renderMap();});
+new ResizeObserver(draw).observe($('map'));
+void mount().catch(error=>{$('loadStatus').textContent='图谱暂不可用。'+error.message;});

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>计网教材知识图谱</title>
+  <link rel="stylesheet" href="./course-graph.css">
+  <script type="module" src="./course-graph.mjs"></script>
+</head>
+<body>
+  <main>
+    <header><h1>计网教材知识图谱</h1><button id="back" type="button">返回工作台</button></header>
+    <p id="loadStatus" role="status">正在读取本机教材索引…</p>
+    <section class="filters" aria-label="图谱筛选">
+      <label>搜索概念、图表或页码<input type="search" id="search" placeholder="TCP、子网、图 6.11" disabled></label>
+      <label>章节<select id="chapter" disabled><option value="">全部章节</option></select></label>
+      <label>关系<select id="relation" disabled><option value="">全部关系</option><option value="structure">教材结构</option><option value="reference">引用与提及</option><option value="semantic">原文支持</option></select></label>
+    </section>
+    <details class="offline-import">
+      <summary>导入 extraction 导出</summary>
+      <p>一次选择 documents、pages、content_list、multimodal_nodes 与 relationships 五个 JSON。可另选原始 PDF 打开对应页。</p>
+      <label>导出文件<input id="extractionFiles" type="file" accept=".json,application/json" multiple></label>
+      <label>原始 PDF<input id="extractionPdf" type="file" accept=".pdf,application/pdf" multiple></label>
+      <button id="restoreBook" type="button">回到内置教材</button>
+      <p id="importStatus" role="status"></p>
+    </details>
+    <div class="layout">
+      <aside><h2>节点</h2><p id="matches" role="status"></p><div id="results"></div></aside>
+      <section aria-label="邻居图">
+        <div id="map"><canvas id="edges" aria-hidden="true"></canvas><div id="focus"></div><div id="neighbors"></div></div>
+        <div id="pagination"><button id="previous" type="button" disabled>上一组</button><span id="pageInfo"></span><button id="next" type="button" disabled>下一组</button></div>
+      </section>
+      <section aria-label="节点证据"><h2>证据</h2><div id="evidence"></div></section>
+    </div>
+  </main>
+</body>
+</html>
