@@ -43,3 +43,9 @@ button:hover:not(:disabled),button[aria-current=true] { border-color:#276593;bac
 .offline-import summary { cursor:pointer }
 .offline-import label { margin-block:7px }
 .offline-import p:empty { display:none }
+
+#evidence .evidence-crop { position:relative; overflow:hidden; margin:8px 0; border:1px solid #d9e4ef; border-radius:5px }
+#evidence .evidence-crop img { position:absolute; margin:0; border:0; max-width:none }
+#evidence .evidence-table { overflow:auto; margin:8px 0 }
+#evidence table { border-collapse:collapse; font-size:.83rem }
+#evidence :is(td,th) { border:1px solid #d9e4ef; padding:4px; min-width:70px }

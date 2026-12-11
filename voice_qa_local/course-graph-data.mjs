@@ -79,11 +79,23 @@ export function buildCourseGraph(manifest, chunks, figureGraph) {
       link('text:'+chunk,id,'reference','正文引用');
   }
 
+  // Checked on the pinned scan. The first four numbers are normalized crop boundaries.
+  const pinnedScan=manifest.sourceSha==='ca60b6b8e3bc15f4a2168c90842bcd120e8b84b35b7da48176ac3521b5ae6afd';
+  const handshake=nodes.get('text:1003');
+  if(pinnedScan && handshake?.page===275 && /最后客户方发送一个tcp报文段/.test(clean(handshake.excerpt))) {
+    const figure=add({id:'figure:6.9:275',kind:'插图',label:'图 6.9 TCP 连接建立的三次握手过程',
+      page:275,chapter:6,crop:[.615,.262,.931,.474],
+      excerpt:'正常建连的三次报文交换。第三步的标志位以同页正文的 ACK=1、SYN=0 为准。'});
+    link('page:275',figure,'structure','包含图');
+    link(handshake.id,figure,'reference','图文对照',handshake.id);
+  }
+
   // The table locator comes from a caption mention. The original scan verifies the visual table.
   const tableText = nodes.get('text:709');
   if (tableText && /表5[.、]3/.test(clean(tableText.excerpt))) {
-    const table=add({id:'table:5.3',kind:'表格',label:'表 5.3 IP 分段例子',page:tableText.page,chapter:tableText.chapter,
-      excerpt:'表格定位来自正文引用。可打开原页核对单元格。'});
+    const table=add({id:'table:5.3',kind:'表格',label:'表 5.3 IP 分段和重组',page:tableText.page,chapter:tableText.chapter,
+      crop:pinnedScan && tableText.page===189?[.072,.759,.925,.905]:null,
+      excerpt:'原表展示长 IP 分组的分段长度、偏移和 MF 标志。可打开原页核对单元格。' });
     link('page:'+tableText.page,table,'structure','包含表');
     link(tableText.id,table,'reference','正文引用');
   }

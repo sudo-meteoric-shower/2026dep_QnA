@@ -4,7 +4,7 @@ import {adaptExtraction, extractionNames} from './course-graph-import.mjs';
 const $ = id => document.getElementById(id);
 const pageSize = 10;
 let graph, builtin, focus, offset = 0, lookupTimer, importEpoch = 0;
-const pdfs = new Map();
+const pdfs = new Map(), localImages=new Map();
 const colors = {structure:'#687992', reference:'#7065b1', semantic:'#0b8171'};
 
 async function load(path) {
@@ -20,6 +20,39 @@ function node(tag,text='',cls='') {
 function button(text,fn,cls='') {
   const el=node('button',text,cls);
   el.type='button';el.addEventListener('click',fn);return el;
+}
+function previewCrop(source,box) {
+  const [left,top,right,bottom]=source.crop;
+  const area=node('div','','evidence-crop');
+  const image=node('img');
+  image.alt=source.label;
+  image.addEventListener('load',()=>{
+    const width=right-left,height=bottom-top;
+    area.style.aspectRatio=String((image.naturalWidth*width)/(image.naturalHeight*height));
+    image.style.width=(100/width)+'%';
+    image.style.left=(-100*left/width)+'%';
+    image.style.top=(-100*top/height)+'%';
+    area.hidden=false;
+  });
+  area.hidden=true;
+  area.append(image);box.append(area);
+  image.src='/api/book-page/'+graph.sourceSha+'/'+source.page+'.png';
+}
+function tablePreview(source,box) {
+  const wrap=node('div','','evidence-table');
+  const table=node('table');
+  for(const [items,group,tag] of [[source.table.heads,'thead','th'],[source.table.rows,'tbody','td']]){
+    const part=node(group);
+    for(const item of items.slice(0,24)){
+      if(!Array.isArray(item))continue;
+      const row=node('tr');
+      for(const cell of item.slice(0,16))row.append(node(tag,String(cell??'').slice(0,240)));
+      part.append(row);
+    }
+    table.append(part);
+  }
+  wrap.append(table);
+  box.append(wrap);
 }
 function proof(item,edge) {
   const box=$('evidence');
@@ -38,9 +71,12 @@ function proof(item,edge) {
       a.target='_blank';a.rel='noopener';box.append(a);
     }
   }
-  if(source.image) {
-    const image=node('img');image.src=source.image;image.alt=source.label;box.append(image);
-  }
+  const uri=source.image||localImages.get(source.imageName);
+  if(uri) {
+    const image=node('img');image.src=uri;image.alt=source.label;box.append(image);
+  } else if(source.crop && graph.sourceSha)previewCrop(source,box);
+  if(source.table)tablePreview(source,box);
+  if(!graph.sourceSha && ['插图','表格','公式'].includes(source.kind))box.append(node('p','内容来自导出，需对照原图或原始文件。'));
   if(source.excerpt) box.append(node('blockquote',source.excerpt));
 }
 function nodeButton(item) {
@@ -136,6 +172,9 @@ $('extractionFiles').addEventListener('change',async event=>{
     if(epoch!==importEpoch)return;
     for(const url of pdfs.values()) URL.revokeObjectURL(url);
     pdfs.clear();
+    for(const url of localImages.values()) if(url) URL.revokeObjectURL(url);
+    localImages.clear();
+    $('extractionImages').value='';
     $('extractionPdf').value='';
     showGraph(imported);
     $('importStatus').textContent='已导入到当前标签页。导出文件保存在你的本机。';
@@ -151,6 +190,20 @@ $('extractionPdf').addEventListener('change',event=>{
   }
   if(graph)proof(graph.nodes.get(focus));
 });
+$('extractionImages').addEventListener('change',event=>{
+  if(!graph || graph.sourceSha)return;
+  for(const url of localImages.values()) if(url) URL.revokeObjectURL(url);
+  localImages.clear();
+  for(const file of event.target.files) {
+    if(!/\.(?:png|jpe?g|webp)$/i.test(file.name)||file.size>16*1024*1024)continue;
+    if(localImages.has(file.name)){
+      const previous=localImages.get(file.name);
+      if(previous)URL.revokeObjectURL(previous);
+      localImages.set(file.name,null);
+    }else localImages.set(file.name,URL.createObjectURL(file));
+  }
+  proof(graph.nodes.get(focus));
+});
 $('restoreBook').addEventListener('click',()=>{
   if(!builtin)return;
   importEpoch++;
@@ -158,6 +211,9 @@ $('restoreBook').addEventListener('click',()=>{
   $('extractionFiles').value='';
   for(const url of pdfs.values())URL.revokeObjectURL(url);
   pdfs.clear();
+  for(const url of localImages.values()) if(url) URL.revokeObjectURL(url);
+  localImages.clear();
+  $('extractionImages').value='';
   $('extractionPdf').value='';
   showGraph(builtin);
 });

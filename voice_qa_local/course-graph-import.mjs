@@ -48,9 +48,14 @@ export function adaptExtraction(bundle) {
     const pos=positions.get(i.page_id), meta=mappedNodes.get(i.element_id);
     const kind=kinds[i.type]||nodeKinds[meta?.node_type];
     if(!pos||!kind)continue;
-    const excerpt=text(i.raw_text||i.text,i.caption,i.markdown,i.latex,i.description,meta?.summary);
+    const excerpt=text(i.raw_text||i.text,i.caption,i.latex,i.description,meta?.summary);
     put(i.element_id,{kind,label:(text(i.caption,meta?.name)||excerpt.slice(0,38)||kind+' · 第 '+pos.page+' 页').slice(0,120),
-      excerpt,...pos});
+      excerpt,
+      imageName:text(i.img_path||i.source_image).split(/[\\/]/).pop(),
+      table:kind==='表格' && Array.isArray(i.cells)?{
+        heads:Array.isArray(i.headers)?i.headers:[],rows:i.cells
+      }:null,
+      ...pos});
     edge(i.page_id,i.element_id,'包含内容');
   }
   for(const [id,meta] of mappedNodes){
